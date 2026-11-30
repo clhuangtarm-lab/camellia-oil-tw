@@ -299,6 +299,7 @@
     rec.light = Math.round(rec.metrics.light);
     rec.lightDelta = rec.light - rec.lightPrev;
     rec.leafTotal = tr.totalLeaf(tree);
+    rec.height = Math.round(tr.height(tree));
     rec.score = OC.metrics.score(rec.metrics);
     tree.log = [];
     tree.season = 'winter';

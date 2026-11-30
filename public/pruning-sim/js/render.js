@@ -31,12 +31,16 @@
     try { reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { }
 
     function refreshColors() {
+      if (opts.colors) { col = {}; Object.keys(opts.colors).forEach(function (k) { col[k] = opts.colors[k]; }); return; }
       var cs = getComputedStyle(document.documentElement);
       ['bg', 'surface', 'ink', 'muted', 'line', 'leaf', 'leaf-2', 'shoot', 'bark', 'oil', 'oil-ink', 'petal', 'stamen', 'fruit', 'warn', 'ok', 'sky', 'soil', 'font-body', 'font-data'].forEach(function (k) {
         col[k] = cs.getPropertyValue('--' + k).trim();
       });
     }
     function resize() {
+      if (opts.size) { // 離屏繪製（匯出結果圖）：固定尺寸與配色，不讀 DOM
+        dpr = 1; W = opts.size.w; H = opts.size.h; canvas.width = W; canvas.height = H; refreshColors(); return;
+      }
       dpr = Math.min(window.devicePixelRatio || 1, 2.5);
       var r = canvas.getBoundingClientRect();
       W = Math.max(100, Math.round(r.width)); H = Math.max(100, Math.round(r.height));

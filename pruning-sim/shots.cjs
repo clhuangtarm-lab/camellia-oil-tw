@@ -95,9 +95,6 @@ async function clickBranch(page, pred, tweak) {
   await page.goto(BASE + '#guide'); await page.waitForTimeout(600);
   await page.screenshot({ path: OUT + '/guide.png', fullPage: true });
   await overflow(page, 'guide');
-  await page.goto(BASE + '#sources'); await page.waitForTimeout(500);
-  await page.screenshot({ path: OUT + '/sources.png', fullPage: false });
-  await overflow(page, 'sources');
   await page.goto(BASE + '#field'); await page.waitForTimeout(300);
 
   // 其他情境
@@ -126,7 +123,6 @@ async function clickBranch(page, pred, tweak) {
   await page.screenshot({ path: OUT + '/field-mobile-selected.png' });
   await overflow(page, 'm-field-sel');
   await page.goto(BASE + '#guide'); await page.waitForTimeout(500); await overflow(page, 'm-guide');
-  await page.goto(BASE + '#sources'); await page.waitForTimeout(500); await overflow(page, 'm-sources');
   await ctx.close();
 
   // 深色

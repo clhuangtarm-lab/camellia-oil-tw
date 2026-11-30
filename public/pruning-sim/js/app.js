@@ -15,9 +15,10 @@
   function lsSet(k, v) { try { window.localStorage.setItem(k, v); return true; } catch (e) { return false; } }
 
   // ---------- 存讀 ----------
+  function saveObject() { return { scenarioId: S.scenarioId, seed: S.seed, tree: TR.toJSON(S.tree), finished: S.finished }; }
   function save() {
     if (!S.tree) return;
-    lsSet('oc.save', JSON.stringify({ scenarioId: S.scenarioId, seed: S.seed, tree: TR.toJSON(S.tree), finished: S.finished }));
+    lsSet('oc.save', JSON.stringify(saveObject()));
     lsSet('oc.album', JSON.stringify(S.album));
   }
   function loadSave() {
@@ -26,17 +27,41 @@
     try { var o = JSON.parse(raw); if (o && o.tree && o.tree.branches) return o; } catch (e) { }
     return null;
   }
-  function resume() {
-    var o = loadSave(); if (!o) return;
+  function restore(o) {
     S.scenarioId = o.scenarioId; S.seed = o.seed; S.finished = !!o.finished;
     S.tree = TR.fromJSON(o.tree);
     TR.recompute(S.tree); OC.metrics.computeLight(S.tree);
     var snap = TR.clone(S.tree);
     while (snap.log.length) TR.undo(snap);
     S.winterSnapshot = snap;
-    S.selected = null; S.msg = '';
+    S.selected = null; S.msg = ''; S.anim = null; S.pred = null;
+  }
+  function resume() {
+    var o = loadSave(); if (!o) return;
+    restore(o);
     location.hash = '#field'; route();
   }
+
+  // ---------- 匯出／匯入（研究筆記） ----------
+  var albumFull = false;
+  function noteHandlers() {
+    return {
+      csv: function () { OC.exporter.downloadCsv(S.tree); },
+      json: function () { OC.exporter.downloadBackup(saveObject()); },
+      image: function () { return OC.exporter.downloadResult(S.tree); },
+      parseImport: function (text) { return OC.exporter.parseBackup(text); },
+      hasCurrent: function () { return !!(S.tree || loadSave()); },
+      applyImport: function (sv) {
+        if (!lsSet('oc.save', JSON.stringify(sv))) return { ok: false, error: '瀏覽器空間不足，備份沒有寫進去。請清出一些空間（例如刪除相簿照片）後再匯入。' };
+        try { restore(sv); } catch (e) { return { ok: false, error: '備份讀進來後無法還原（' + e.message + '）。請重新下載備份再試。' }; }
+        UI.closeModal();
+        return { ok: true };
+      },
+      rerender: renderNotesScreen,
+      albumFull: function () { return albumFull; }
+    };
+  }
+  function renderNotesScreen() { UI.renderNotes($('screen-notes'), S.tree, S.album, noteHandlers()); }
 
   // ---------- 情境 ----------
   function start(id, seed) {
@@ -164,7 +189,7 @@
       UI.showYear(S.tree, rec, prevMetrics, {
         next: function () { UI.closeModal(); },
         final: function () { UI.closeModal(); showFinal(); },
-        album: function (img) { addAlbum(rec, img); }
+        album: function (img) { return addAlbum(rec, img); }
       }, thumb, S.finished);
     }
     if (reduce) {
@@ -197,16 +222,20 @@
     } catch (e) { return null; }
   }
   function addAlbum(rec, img) {
-    if (!img) return;
+    if (!img) { albumFull = true; return false; }
+    var before = S.album.slice();
     S.album.push({ img: img, label: OC.scenarios.find(S.scenarioId).short + ' · 第 ' + rec.year + ' 年秋' });
     if (S.album.length > 10) S.album.shift();
-    save();
+    if (!lsSet('oc.album', JSON.stringify(S.album))) { S.album = before; albumFull = true; return false; }
+    albumFull = false;
+    return true;
   }
   function showFinal() {
     var review = OC.metrics.finalReview(S.tree);
     UI.showFinal(S.tree, review, {
       again: function () { UI.closeModal(); start(S.scenarioId, S.seed); },
-      other: function () { UI.closeModal(); location.hash = '#home'; }
+      other: function () { UI.closeModal(); location.hash = '#home'; },
+      image: function () { return OC.exporter.downloadResult(S.tree); }
     });
   }
 
@@ -273,16 +302,21 @@
   // ---------- 路由 ----------
   function route() {
     var name = (location.hash || '#home').replace('#', '');
-    if (['home', 'field', 'guide', 'notes', 'sources'].indexOf(name) < 0) name = 'home';
+    if (['home', 'field', 'guide', 'notes'].indexOf(name) < 0) {
+      if (location.hash && location.hash !== '#home') { location.replace('#home'); return; }
+      name = 'home';
+    }
     if (name === 'field' && !S.tree) { var o = loadSave(); if (o) { resume(); return; } location.hash = '#home'; return; }
     S.screen = name;
-    ['home', 'field', 'guide', 'notes', 'sources'].forEach(function (n) { $('screen-' + n).hidden = n !== name; });
+    ['home', 'field', 'guide', 'notes'].forEach(function (n) { $('screen-' + n).hidden = n !== name; });
     Array.prototype.forEach.call(document.querySelectorAll('.nav a'), function (a) { a.setAttribute('aria-current', a.getAttribute('href') === '#' + name ? 'page' : 'false'); });
     if (name !== 'field') UI.closeModal();
     if (name === 'home') UI.renderHome($('screen-home'), !!loadSave(), { start: function (id) { start(id); }, resume: resume });
     if (name === 'guide') UI.renderGuide($('screen-guide'));
-    if (name === 'sources') UI.renderSources($('screen-sources'));
-    if (name === 'notes') UI.renderNotes($('screen-notes'), S.tree, S.album, {});
+    if (name === 'notes') {
+      if (!S.tree) { var sv = loadSave(); if (sv) { try { restore(sv); } catch (e) { } } }
+      renderNotesScreen();
+    }
     if (name === 'field') {
       requestAnimationFrame(function () { renderer.resize(); updateAll(true); });
     }
@@ -294,7 +328,7 @@
     fetch('data/rules.json').then(function (r) { return r.json(); }).then(function (data) {
       rules = data;
       P = OC.sim.params(rules); TR.setParams(P);
-      OC.metrics.setRules(rules); OC.scenarios.init(rules.scenarios); UI.init(rules);
+      OC.metrics.setRules(rules); OC.exporter.setRules(rules); OC.scenarios.init(rules.scenarios); UI.init(rules);
       $('disclaimer').textContent = rules.meta.disclaimer;
       renderer = OC.render.create($('stage'));
       try { S.album = JSON.parse(lsGet('oc.album') || '[]'); } catch (e) { S.album = []; }

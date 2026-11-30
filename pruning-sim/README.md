@@ -19,6 +19,6 @@
 - `leafLossTiers`：活葉面積損失風險分級（12.5／25／50%，暫定教育模擬參數）。
 - `heightTiers`：樹高與採收便利性分級（200／250／300 公分）。
 - `pruneModes`：幼樹整枝、一般修剪、老樹更新三種修剪強度評分方式。
-- `rules`、`sources`：規則與文獻來源，網站「資料來源」頁直接讀取。
+- `rules`、`sources`：規則與文獻來源。文獻與參數資料仍在 `rules.json`，網站不再有獨立來源頁。
 
 改完請執行 `node pruning-sim/test.cjs` 確認測試仍通過。

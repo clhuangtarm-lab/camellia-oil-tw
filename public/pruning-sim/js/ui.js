@@ -67,7 +67,6 @@
     var row = h('div', { class: 'home-links' });
     if (hasSave) row.appendChild(h('button', { class: 'btn', type: 'button', text: '繼續上次的樹', onclick: handlers.resume }));
     row.appendChild(h('a', { class: 'link', href: '#guide', text: '修剪手冊' }));
-    row.appendChild(h('a', { class: 'link', href: '#sources', text: '資料來源' }));
     row.appendChild(h('a', { class: 'link', href: '#notes', text: '研究筆記' }));
     el.appendChild(row);
   }
@@ -241,13 +240,32 @@
       h('div', { class: 'obs' }, texts.map(function (t) { return h('p', {}, [t.text, h('span', { class: 'rule-ref', text: ' ' + t.rule })]); })),
       h('div', { class: 'goal-title', text: '十項指標（相對指數，與去年比較）' }),
       metricRows(rec.metrics, prevMetrics),
+      h('p', { class: 'ex-msg err', id: 'album-warn', role: 'alert', hidden: '', text: '瀏覽器空間不足，這張照片沒有保存' }),
       h('div', { class: 'modal-actions' }, [
-        h('button', { class: 'btn', type: 'button', id: 'btn-album', text: '存進相簿', onclick: function () { handlers.album(thumb); this.disabled = true; this.textContent = '已存進相簿'; } }),
+        h('button', { class: 'btn', type: 'button', id: 'btn-album', text: '存進相簿', onclick: function () {
+          var ok = handlers.album(thumb), btn = this;
+          btn.disabled = true; btn.textContent = ok ? '已存進相簿' : '沒有保存';
+          var m = $('album-warn'); if (m) { m.hidden = ok; }
+        } }),
         h('button', { class: 'btn primary', type: 'button', text: isLast ? '看五年總評' : '下一個冬天', onclick: isLast ? handlers.final : handlers.next })
       ])
     ];
     if (!texts.length) nodes.splice(2, 1);
     modal(nodes, '年度結果');
+  }
+
+  // 「下載結果圖」按鈕：產生中停用，失敗時在 msgId 指定的位置說明
+  function imageButton(fn, msgId) {
+    var btn = h('button', { class: 'btn', type: 'button', text: '下載結果圖' });
+    btn.addEventListener('click', function () {
+      var msg = $(msgId);
+      function say(t, err) { if (!msg) return; msg.hidden = !t; msg.textContent = t || ''; msg.className = 'ex-msg' + (err ? ' err' : ''); }
+      btn.disabled = true; btn.textContent = '產生中…'; say('');
+      var p; try { p = Promise.resolve(fn()); } catch (e) { p = Promise.reject(e); }
+      p.then(function () { say('已下載結果圖'); }, function () { say('這個瀏覽器沒辦法產生圖片，請換一個瀏覽器再試。', true); })
+        .then(function () { btn.disabled = false; btn.textContent = '下載結果圖'; });
+    });
+    return btn;
   }
 
   function showFinal(tree, review, handlers) {
@@ -265,7 +283,9 @@
       h('div', { class: 'goal-title', text: '五年平均指標' }), metricRows(review.avgMetrics, null),
       h('p', { class: 'tiny' }, ['相關規則：' + review.ruleRefs.join('、')]),
       h('p', { class: 'disclaimer', text: R.meta.disclaimer }),
+      h('p', { class: 'ex-msg', id: 'final-img-msg', role: 'status', hidden: '' }),
       h('div', { class: 'modal-actions' }, [
+        imageButton(handlers.image, 'final-img-msg'),
         h('button', { class: 'btn', type: 'button', text: '看研究筆記', onclick: function () { closeModal(); location.hash = '#notes'; } }),
         h('button', { class: 'btn', type: 'button', text: '換一棵樹', onclick: handlers.other }),
         h('button', { class: 'btn primary', type: 'button', text: '同一棵樹重新來過', onclick: handlers.again })
@@ -275,9 +295,74 @@
   }
 
   // ---------- 研究筆記 ----------
+  var notesFlash = null; // 下一次重繪時顯示的訊息 {text, err}
+  function flashNotes(text, err) { notesFlash = { text: text, err: !!err }; }
+
+  function saveBlock(tree, hd) {
+    var has = !!(tree && tree.history.length), done = !!(tree && tree.year > 5);
+    var sec = h('section', { class: 'card ex-block', 'aria-labelledby': 'ex-title' });
+    var msg = h('p', { class: 'ex-msg', id: 'ex-msg', role: 'status', hidden: '' });
+    var confirmBox = h('div', { class: 'ex-confirm', id: 'ex-confirm', hidden: '' });
+    function say(t, err) { msg.hidden = !t; msg.textContent = t || ''; msg.className = 'ex-msg' + (err ? ' err' : ''); msg.setAttribute('role', err ? 'alert' : 'status'); }
+    function guard(fn, okText) {
+      return function () {
+        confirmBox.hidden = true;
+        try { fn(); say(okText); } catch (e) { say('這個瀏覽器沒辦法產生下載檔。請換一個瀏覽器再試。', true); }
+      };
+    }
+    var bCsv = h('button', { class: 'btn', type: 'button', text: '下載表格（CSV）', onclick: guard(hd.csv, '已下載表格') });
+    var bJson = h('button', { class: 'btn', type: 'button', text: '下載備份（JSON）', onclick: guard(hd.json, '已下載備份') });
+    var file = h('input', { type: 'file', accept: '.json,application/json', id: 'ex-file', hidden: '', 'aria-label': '選擇備份檔' });
+    var bImp = h('button', { class: 'btn', type: 'button', text: '匯入備份', onclick: function () { file.value = ''; file.click(); } });
+    if (!has) { bCsv.disabled = true; bJson.disabled = true; }
+
+    function finishImport(save) {
+      var r = hd.applyImport(save);
+      if (!r.ok) { confirmBox.hidden = true; say(r.error, true); return; }
+      flashNotes('已匯入');
+      hd.rerender();
+    }
+    file.addEventListener('change', function () {
+      var f = file.files && file.files[0]; confirmBox.hidden = true;
+      if (!f) return;
+      if (f.size > 20 * 1024 * 1024) { say('檔案太大（超過 20 MB），不像是備份檔。請選擇由本頁下載的 .json 檔。', true); return; }
+      var rd = new FileReader();
+      rd.onerror = function () { say('讀不到這個檔案。請重新選擇一次，或確認檔案沒有被移動。', true); };
+      rd.onload = function () {
+        var r = hd.parseImport(String(rd.result));
+        if (!r.ok) { say(r.error, true); return; }
+        say('');
+        if (!hd.hasCurrent()) { finishImport(r.save); return; }
+        clear(confirmBox);
+        confirmBox.appendChild(h('p', { text: '匯入會取代目前這棵樹的紀錄。要繼續嗎？' }));
+        confirmBox.appendChild(h('div', { class: 'row' }, [
+          h('button', { class: 'btn warn', type: 'button', text: '取代', onclick: function () { finishImport(r.save); } }),
+          h('button', { class: 'btn', type: 'button', text: '取消', onclick: function () { confirmBox.hidden = true; say('已取消匯入'); } })
+        ]));
+        confirmBox.hidden = false;
+        var first = confirmBox.querySelector('button'); if (first) first.focus();
+      };
+      rd.readAsText(f);
+      file.value = ''; // 之後可再選同一個檔
+    });
+
+    var btns = [bCsv, bJson, bImp];
+    if (done) btns.push(imageButton(hd.image, 'ex-msg'));
+    sec.appendChild(h('h3', { id: 'ex-title', text: '保存紀錄' }));
+    sec.appendChild(h('p', { class: 'muted', text: '紀錄只存在這台裝置的這個瀏覽器。換裝置或清除瀏覽資料前，先下載備份。備份不含相簿圖片。' }));
+    sec.appendChild(h('div', { class: 'row ex-btns' }, btns.concat([file])));
+    if (!has) sec.appendChild(h('p', { class: 'tiny', text: '推進至少一年後就能下載。' }));
+    sec.appendChild(confirmBox);
+    sec.appendChild(msg);
+    if (notesFlash) { say(notesFlash.text, notesFlash.err); notesFlash = null; }
+    return sec;
+  }
+
   function renderNotes(el, tree, album, handlers) {
     clear(el);
+    handlers = handlers || {};
     el.appendChild(h('h2', { text: '研究筆記' }));
+    if (handlers.csv) el.appendChild(saveBlock(tree, handlers));
     if (!tree || !tree.history.length) {
       el.appendChild(h('p', { class: 'muted', text: '還沒有紀錄。到園裡剪一個冬天、推進一年後，這裡會出現逐年表格與折線圖。' }));
     } else {
@@ -291,6 +376,7 @@
       setTimeout(function () { drawChart(cv, tree); }, 0);
     }
     el.appendChild(h('h3', { text: '相簿' }));
+    if (handlers.albumFull && handlers.albumFull()) el.appendChild(h('p', { class: 'ex-msg err', role: 'alert', text: '瀏覽器空間不足，這張照片沒有保存' }));
     if (!album.length) el.appendChild(h('p', { class: 'muted', text: '在年度結果視窗按「存進相簿」，最多保留 10 張。' }));
     else el.appendChild(h('div', { class: 'album' }, album.map(function (a) {
       return h('figure', {}, [h('img', { src: a.img, alt: a.label, width: '240', height: '300' }), h('figcaption', { text: a.label })]);
@@ -392,49 +478,9 @@
     }, 0);
   }
 
-  // ---------- 資料來源 ----------
-  function renderSources(el) {
-    clear(el);
-    el.appendChild(h('h2', { text: '資料來源' }));
-    el.appendChild(h('p', { class: 'muted', text: R.meta.status }));
-    ['A', 'B', 'C'].forEach(function (lv) {
-      el.appendChild(h('h3', { text: lv + ' 層　' + R.meta.levels[lv] }));
-      var ul = h('ul', { class: 'src-list' });
-      R.sources.filter(function (s) { return s.level === lv; }).forEach(function (s) {
-        var li = h('li', {}, [h('span', { class: 'num src-id', text: s.id }), h('span', {}, [
-          s.url ? h('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer', text: s.title }) : h('span', { class: 'src-t', text: s.title }),
-          h('span', { class: 'muted', text: [s.publisher, s.year, s.conditions].filter(Boolean).join('　·　') }),
-          h('span', { class: 'src-use', text: '用途：' + s.use })
-        ])]);
-        ul.appendChild(li);
-      });
-      el.appendChild(ul);
-    });
-    el.appendChild(h('p', { class: 'callout', text: 'C 層數值僅供原型測試，不是實測結果。' }));
-    el.appendChild(h('p', { class: 'tiny', text: R.leafLossTiers.note }));
-    el.appendChild(h('p', { class: 'tiny', text: R.heightTiers.note }));
-    el.appendChild(h('h3', { text: '模擬參數' }));
-    var rows = [];
-    Object.keys(R.parameters).forEach(function (k) {
-      var p = R.parameters[k];
-      rows.push(h('tr', {}, [
-        h('td', { class: 'num', text: k }),
-        h('td', { class: 'num', text: p.value == null ? '待補充研究' : String(p.value) + (p.unit ? ' ' + p.unit : '') }),
-        h('td', { text: p.level + ' · ' + p.status }),
-        h('td', { text: p.evidence || (p.source ? p.source : '—') }),
-        h('td', { text: p.desc })
-      ]));
-    });
-    el.appendChild(h('div', { class: 'table-wrap' }, [h('table', { class: 'tbl wide' }, [
-      h('thead', {}, [h('tr', {}, ['參數', '數值', '層級 · 狀態', '證據', '說明'].map(function (t) { return h('th', { scope: 'col', text: t }); }))]),
-      h('tbody', {}, rows)])]));
-    el.appendChild(h('h3', { text: '尚待釐清的問題' }));
-    el.appendChild(h('ul', { class: 'plain' }, R.openQuestions.map(function (q) { return h('li', { text: q }); })));
-  }
-
   OC.ui = {
     init: init, h: h, $: $, renderHome: renderHome, updateHead: updateHead, updatePredict: updatePredict, renderCard: renderCard,
     updateCutOut: updateCutOut, showYear: showYear, showFinal: showFinal, closeModal: closeModal, renderNotes: renderNotes,
-    renderGuide: renderGuide, renderSources: renderSources, isCandidate: isCandidate, hintCandidates: hintCandidates, drawChart: drawChart
+    renderGuide: renderGuide, isCandidate: isCandidate, hintCandidates: hintCandidates, drawChart: drawChart
   };
 })();

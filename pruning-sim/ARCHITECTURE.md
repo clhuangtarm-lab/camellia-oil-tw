@@ -21,6 +21,17 @@
 
 **C. 資料來源頁**：參數表新增 `evidence` 欄；`leafLossTiers.note`、`heightTiers.note` 要原文顯示。`value` 為 null 的參數顯示「待補充研究」。
 
+## ⚠ v0.3 修正（優先於 §7 的 `#sources` 與相簿描述）
+
+**A. 研究筆記可匯出／匯入**（`js/export.js`、`ui.js` 的「保存紀錄」區塊）
+- 下載表格（CSV，UTF-8 BOM、CRLF，每年一列）、下載備份（JSON：`{app:'oc-pruning-sim', format:1, exportedAt, save}`，`save` 與 `oc.save` 同結構，不含相簿圖片）、匯入備份（檢查 app／format／情境／樹結構；已有進行中的樹時，在頁內確認後才取代）。沒有逐年紀錄時下載按鈕停用。
+- `YearRecord` 新增 `height`（該年秋末樹高，公分）；舊存檔沒有此欄，CSV 該格留空。
+- 相簿寫入 `oc.album` 失敗時，年度視窗與筆記頁都會顯示「瀏覽器空間不足，這張照片沒有保存」。
+
+**B. 五年總評結果圖**：總評彈窗與（已完成五年的）研究筆記頁有「下載結果圖」，以離屏 canvas 產生 1080×1350 PNG，固定淺色配色。樹的側視圖重用 `OC.render.create(canvas, {size:{w,h}, colors})`（新增的離屏選項，不讀 DOM 尺寸與 CSS 變數）。
+
+**C. 取消 `#sources` 資料來源頁**：選單、首頁連結、`renderSources` 與路由都已移除；`#sources` 會導回 `#home`。文獻與參數仍在 `rules.json`。規則編號 R## 一律是純文字。
+
 ## 0. 目標與定位
 
 - 一個可在瀏覽器操作的**油茶整枝修剪與多年生長模擬器**（教育用途）。
