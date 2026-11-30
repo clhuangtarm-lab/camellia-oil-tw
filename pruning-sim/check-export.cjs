@@ -1,7 +1,7 @@
 // 匯出／匯入／結果圖檢查：先在 dist/ 執行 python3 -m http.server 8767
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
-const BASE = 'http://localhost:8767/pruning-sim/';
+const BASE = process.env.BASE || 'http://localhost:8767/pruning-sim/';
 const OUT = path.join(__dirname, 'shots');
 fs.mkdirSync(OUT, { recursive: true });
 const errors = [], results = [];
@@ -17,10 +17,10 @@ async function cutOne(page) {
     if (!c.length) return null;
     const s = c[Math.floor(c.length / 2)];
     const r = document.getElementById('stage').getBoundingClientRect();
-    return { x: r.left + (s.x0 + s.x1) / 2, y: r.top + (s.y0 + s.y1) / 2 };
+    return { x: r.left + s.mx, y: r.top + s.my };
   });
   await page.mouse.click(pt.x, pt.y); await page.waitForTimeout(150);
-  await page.getByRole('button', { name: '疏剪（從基部）' }).click(); await page.waitForTimeout(150);
+  await page.locator('#cut-fab').click(); await page.waitForTimeout(150);
 }
 (async () => {
   const browser = await chromium.launch();
@@ -31,18 +31,19 @@ async function cutOne(page) {
   const lastName = async () => (await page.evaluate(() => window.__dl)).slice(-1)[0];
   await page.goto(BASE + '#home'); await page.waitForSelector('.scn');
   await page.evaluate(() => window.OCApp.start('mature', 4242));
-  await page.waitForSelector('#screen-field:not([hidden])'); await page.waitForTimeout(500);
+  await page.waitForSelector('#screen-field:not([hidden])'); await page.waitForTimeout(700);
   for (let i = 0; i < 3; i++) await cutOne(page);
   ok('剪 3 刀', await page.evaluate(() => window.OCApp.S.tree.log.length) === 3);
   for (let y = 1; y <= 5; y++) {
     await page.click('#btn-advance');
-    await page.waitForSelector('.modal-box');
-    if (y < 5) { await page.locator('.modal-box').getByRole('button', { name: '下一個冬天' }).click(); await page.waitForTimeout(200); }
-    else await page.locator('.modal-box').getByRole('button', { name: '看五年總評' }).click();
+    await page.waitForSelector('#btn-skip', { state: 'visible' }); await page.click('#btn-skip');
+    await page.waitForSelector('.ycard');
+    if (y < 5) { await page.getByRole('button', { name: '下一個冬天' }).click(); await page.waitForTimeout(200); }
+    else await page.getByRole('button', { name: '看五年結算' }).click();
   }
-  await page.waitForSelector('.modal-box .grade');
+  await page.waitForSelector('.fcard');
   await page.waitForTimeout(300);
-  let [dl] = await Promise.all([page.waitForEvent('download'), page.locator('.modal-box').getByRole('button', { name: '下載結果圖' }).click()]);
+  let [dl] = await Promise.all([page.waitForEvent('download'), page.locator('.fcard').getByRole('button', { name: '下載結果圖' }).click()]);
   const png = path.join(OUT, 'result.png'); await dl.saveAs(png);
   const sz = fs.statSync(png).size;
   ok('結果圖 > 50KB', sz > 50 * 1024, sz + ' bytes');

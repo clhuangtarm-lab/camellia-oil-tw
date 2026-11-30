@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <title>油茶五年計畫</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4F6B3A">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -15,120 +16,69 @@
 <meta property="og:image" content="https://camellia-oil-tw.pages.dev/images/pruning-sim/preview.jpg">
 </head>
 <body>
+<div id="app" data-phase="home">
+  <canvas id="stage" role="img" aria-label="油茶園與油茶樹。點選枝條可修剪。"></canvas>
 
-<div id="app">
-  <header class="topbar">
-    <div class="wrap topbar-in">
-      <a class="logo" href="#home" aria-label="油茶五年計畫 首頁">
-        <svg viewBox="-20 -20 40 40" width="26" height="26" aria-hidden="true">
-          <g fill="var(--petal)" stroke="var(--leaf)" stroke-width="1.4">
-            <ellipse cx="0" cy="-9" rx="7" ry="9.5"/>
-            <ellipse cx="0" cy="-9" rx="7" ry="9.5" transform="rotate(72)"/>
-            <ellipse cx="0" cy="-9" rx="7" ry="9.5" transform="rotate(144)"/>
-            <ellipse cx="0" cy="-9" rx="7" ry="9.5" transform="rotate(216)"/>
-            <ellipse cx="0" cy="-9" rx="7" ry="9.5" transform="rotate(288)"/>
-          </g>
-          <circle r="5" fill="var(--stamen)"/>
-        </svg>
-        <span>油茶五年計畫</span>
-      </a>
-      <nav class="nav" aria-label="主要選單">
-        <a href="#home">首頁</a>
-        <a href="#field">田間</a>
-        <a href="#guide">手冊</a>
-        <a href="#notes">筆記</a>
-      </nav>
+  <section id="screen-home" class="screen open" hidden></section>
+
+  <section id="screen-field" class="screen field" hidden>
+    <div class="hud-tl">
+      <div id="hud-year" class="year-big">第 1 年 · 冬</div>
+      <div id="hud-dots" class="dots" role="img" aria-label="五個冬天的進度"></div>
     </div>
-  </header>
+    <button type="button" id="ring" class="ring" data-tier="low" aria-label="修剪量">
+      <svg viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="22" class="ring-bg"/><circle id="ring-prev" cx="28" cy="28" r="22" class="ring-prev" transform="rotate(-90 28 28)"/><circle id="ring-fill" cx="28" cy="28" r="22" class="ring-fill" transform="rotate(-90 28 28)"/></svg>
+      <span id="ring-pct" class="ring-pct num">0%</span>
+    </button>
+    <div id="ring-note" class="ring-note" hidden></div>
 
-  <main class="wrap">
-    <section id="screen-home" class="screen"></section>
+    <div id="counters" class="counters" hidden>
+      <span class="cnt" id="cnt-fruit">茶果 <b class="num">0</b></span>
+      <span class="cnt" id="cnt-flower">花 <b class="num">0</b></span>
+    </div>
+    <div id="timeline" class="timeline" hidden>
+      <ol class="tl-nodes"><li data-i="0">春梢</li><li data-i="1">花芽</li><li data-i="2">採收</li><li data-i="3">開花</li></ol>
+      <div class="tl-track"><i id="tl-fill"></i></div>
+      <div id="tl-desc" class="tl-desc"></div>
+    </div>
+    <div id="moment" class="moment" hidden></div>
+    <div id="bubble" class="bubble" hidden></div>
+    <div id="coach" class="coach" hidden>
+      <div class="coach-text"><span id="coach-text"></span><button type="button" id="coach-skip" class="linkish">跳過教學</button></div>
+    </div>
+    <div id="finger" class="finger" hidden></div>
 
-    <section id="screen-field" class="screen" hidden>
-      <div class="field-head">
-        <div class="fh-title">
-          <span id="fh-scenario" class="fh-scn"></span>
-          <span id="fh-year" class="year-big"></span>
-          <span id="fh-season" class="fh-season"></span>
-        </div>
-        <div class="fh-controls">
-          <div class="seg" role="group" aria-label="視圖">
-            <button type="button" id="view-side" aria-pressed="true">側視</button>
-            <button type="button" id="view-top" aria-pressed="false">俯視</button>
-          </div>
-          <div class="seg" role="group" aria-label="疊圖">
-            <button type="button" id="ov-none" aria-pressed="true">無</button>
-            <button type="button" id="ov-light" aria-pressed="false">光照</button>
-            <button type="button" id="ov-vigor" aria-pressed="false">生長勢</button>
-          </div>
-          <button type="button" id="btn-hints" class="hint-btn" aria-pressed="false">提示 <span id="hint-count" class="num">0</span></button>
-        </div>
-      </div>
+    <button type="button" id="cut-fab" class="cut-fab" hidden aria-label="剪下選取的枝條">剪</button>
+    <div id="hud-bar" class="hud-bar">
+      <button type="button" class="btn" id="btn-undo">復原</button>
+      <button type="button" class="btn primary" id="btn-advance">過一年 ▶</button>
+    </div>
+    <div id="hud-br" class="hud-br">
+      <button type="button" class="chip-btn" id="btn-height" aria-pressed="false">量高度</button>
+      <button type="button" class="chip-btn" id="btn-light" aria-pressed="false">光照</button>
+    </div>
+    <div id="speed" class="speed" hidden>
+      <button type="button" data-sp="slow" aria-pressed="false">慢</button><button type="button" data-sp="mid" aria-pressed="true">中</button><button type="button" data-sp="fast" aria-pressed="false">快</button><button type="button" id="btn-skip" class="skip">略過</button>
+    </div>
+  </section>
 
-      <div class="field-body">
-        <div class="stage-col">
-          <div class="canvas-wrap">
-            <canvas id="stage" role="img" aria-label="油茶樹示意圖。點選枝條可評估與修剪。"></canvas>
-            <div id="season-tag" class="season-tag" hidden></div>
-            <button type="button" id="btn-skip" class="btn skip" hidden>略過</button>
-          </div>
-          <div id="tree-meta" class="tree-meta num"></div>
-        </div>
+  <div id="topright" class="topright" hidden>
+    <button type="button" id="btn-sound" class="round-btn" aria-label="聲音"></button>
+    <button type="button" id="btn-menu" class="round-btn" aria-label="選單">☰</button>
+  </div>
 
-        <aside class="record" aria-label="記錄欄">
-          <div class="predict" aria-live="polite">
-            <div class="pd-cell">
-              <div class="pd-label">夏季樹冠密度 <span class="tag">預測</span></div>
-              <div id="pd-density" class="pd-val">…</div>
-            </div>
-            <div class="pd-cell pd-loss-cell">
-              <div class="pd-label">本冬活葉面積損失 <span id="pd-tier" class="tier-tag" data-tier="low"></span></div>
-              <div class="pd-val"><span id="pd-loss" class="num">0%</span></div>
-              <div class="lossbar" role="img" aria-label="活葉面積損失">
-                <i id="pd-fill"></i>
-                <b style="left:12.5%"></b><b style="left:25%"></b><b style="left:50%"></b>
-              </div>
-              <div class="lossticks num"><span style="left:12.5%">12.5</span><span style="left:25%">25</span><span style="left:50%">50%</span></div>
-              <p id="pd-msg" class="pd-msg"></p>
-            </div>
-            <div class="pd-cell">
-              <div class="pd-label">明年花芽 <span class="tag">預測</span></div>
-              <div id="pd-buds" class="pd-val num">…</div>
-            </div>
-          </div>
+  <div id="card-root" hidden></div>
+  <section id="screen-review" class="screen review" hidden></section>
+  <div id="menu" class="menu" hidden></div>
 
-          <p id="empty-hint" class="empty-hint">點一下枝條，看它的狀況與判斷考量。再點同一個位置，就在那裡剪下。</p>
-          <div id="branch-card" class="card branch-card" hidden></div>
-
-          <div id="done-banner" class="done-banner" hidden>
-            <p>五年完成了。看看總評，或讓同一棵樹重新來過，比較不同的修剪決策。</p>
-            <div class="row">
-              <button type="button" class="btn primary" id="btn-final">看五年總評</button>
-              <button type="button" class="btn" id="btn-restart">同一棵樹重新來過</button>
-              <button type="button" class="btn" id="btn-other">換一棵樹</button>
-            </div>
-          </div>
-
-          <div class="actions">
-            <span id="adv-tier" class="adv-tier" data-tier="low"></span>
-            <div class="row">
-              <button type="button" class="btn" id="btn-undo">復原</button>
-              <button type="button" class="btn" id="btn-redo">重做這個冬天</button>
-              <button type="button" class="btn primary" id="btn-advance">推進一年 ▶</button>
-            </div>
-          </div>
-        </aside>
-      </div>
-    </section>
-
-    <section id="screen-guide" class="screen prose" hidden></section>
-    <section id="screen-notes" class="screen prose" hidden></section>
-  </main>
-
-  <footer class="foot">
-    <div class="wrap"><p id="disclaimer" class="tiny"></p><p class="tiny"><a class="foot-site" href="../index.html">← 回到好油品味國產油茶資訊網</a></p></div>
-  </footer>
-  <div id="modal-root" hidden></div>
+  <section id="screen-guide" class="screen sheet prose" hidden>
+    <div class="sheet-bar"><a class="btn sheet-back" href="#field" data-back>← 回到遊戲</a></div>
+    <div class="sheet-body wrap" id="guide-body"></div>
+  </section>
+  <section id="screen-notes" class="screen sheet prose" hidden>
+    <div class="sheet-bar"><a class="btn sheet-back" href="#field" data-back>← 回到遊戲</a></div>
+    <div class="sheet-body wrap" id="notes-body"></div>
+  </section>
 </div>
 
 <script src="js/rng.js"></script>
@@ -139,6 +89,7 @@
 <script src="js/render.js"></script>
 <script src="js/export.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/audio.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

@@ -43,48 +43,6 @@
     return s;
   }
 
-  // ---------- 首頁 ----------
-  function renderHome(el, hasSave, handlers) {
-    clear(el);
-    var hero = h('div', { class: 'hero' }, [
-      h('div', { class: 'brand-row' }, [flowerSVG(44), h('h1', { text: '油茶五年計畫' })]),
-      h('p', { class: 'lede', text: '冬天修剪，等待一年，看油茶怎麼回應。' }),
-      h('p', { class: 'sub', text: '在冬季修剪期點選枝條、剪下，再推進一年，看春梢、夏季樹冠、秋季花果怎麼變化。共五個冬天，最後有五年總評。' })
-    ]);
-    el.appendChild(hero);
-    var cards = h('div', { class: 'scn-grid', role: 'list' });
-    R.scenarios.forEach(function (sc) {
-      var goals = h('ul', { class: 'goals' }, sc.goals.map(function (g) { return h('li', { text: g }); }));
-      var btn = h('button', { class: 'btn primary', type: 'button', text: '到園裡', 'data-scn': sc.id, 'aria-label': '到園裡：' + sc.name, onclick: function () { handlers.start(sc.id); } });
-      cards.appendChild(h('article', { class: 'card scn', role: 'listitem' }, [
-        h('div', { class: 'scn-age', text: '樹齡 ' + sc.age + ' 年' }),
-        h('h2', { text: sc.name }),
-        h('p', { class: 'muted', text: sc.desc }),
-        h('div', { class: 'goal-title', text: '學習目標' }), goals, btn
-      ]));
-    });
-    el.appendChild(cards);
-    var row = h('div', { class: 'home-links' });
-    if (hasSave) row.appendChild(h('button', { class: 'btn', type: 'button', text: '繼續上次的樹', onclick: handlers.resume }));
-    row.appendChild(h('a', { class: 'link', href: '#guide', text: '修剪手冊' }));
-    row.appendChild(h('a', { class: 'link', href: '#notes', text: '研究筆記' }));
-    el.appendChild(row);
-  }
-
-  // ---------- 田間：頂列 ----------
-  function updateHead(tree, S) {
-    var sc = OC.scenarios.find(tree.scenarioId);
-    $('fh-scenario').textContent = sc.name;
-    var done = tree.year > 5;
-    $('fh-year').textContent = done ? '五年完成' : '第 ' + tree.year + ' 年';
-    $('fh-season').textContent = done ? '' : '· ' + SEASON_NAME[tree.season] + '（' + R.calendar.seasonMap[tree.season] + '）';
-    var ht = OC.tree.height(tree), tier = OC.metrics.heightTier(ht);
-    $('tree-meta').textContent = '樹高 ' + fmt(ht) + ' 公分 · ' + tier.label;
-    ['view-side', 'view-top'].forEach(function (id) { $(id).setAttribute('aria-pressed', String((id === 'view-top') === (S.view === 'top'))); });
-    ['ov-none', 'ov-light', 'ov-vigor'].forEach(function (id) { $(id).setAttribute('aria-pressed', String(id === 'ov-' + S.overlay)); });
-    $('hint-count').textContent = hintCandidates(tree).length;
-    $('btn-hints').setAttribute('aria-pressed', String(S.hints));
-  }
   var CAND = ['waterSprout', 'crossing', 'inward', 'overlap', 'dead', 'weak', 'tooHigh'];
   function isCandidate(b) { if (b.order < 2) return false; for (var i = 0; i < b.flags.length; i++) if (CAND.indexOf(b.flags[i]) >= 0) return true; return false; }
   var HINT_MAX = 15;
@@ -103,117 +61,7 @@
     return list.slice(0, HINT_MAX).map(function (x) { return x.id; });
   }
 
-  // ---------- 預測條 ----------
-  function updatePredict(tree, leafLoss, pred) {
-    var tier = OC.metrics.leafLossTier(leafLoss), pct = Math.round(leafLoss * 100);
-    $('pd-loss').textContent = pct + '%';
-    var fill = $('pd-fill');
-    fill.style.width = Math.min(100, pct) + '%';
-    fill.style.background = 'var(--' + (tier.color === 'oil' ? 'oil' : tier.color) + ')';
-    $('pd-tier').textContent = tier.label;
-    $('pd-tier').setAttribute('data-tier', tier.key);
-    $('pd-msg').textContent = tier.message.replace('{pct}', pct);
-    $('adv-tier').textContent = '活葉損失 ' + pct + '% · ' + tier.label;
-    $('adv-tier').setAttribute('data-tier', tier.key);
-    if (pred) {
-      $('pd-density').textContent = pred.summerDensity;
-      $('pd-density').setAttribute('data-d', pred.summerDensity);
-      $('pd-buds').textContent = '約 ' + fmt(pred.nextBuds);
-    } else {
-      $('pd-density').textContent = '…';
-      $('pd-buds').textContent = '…';
-    }
-  }
-
-  // ---------- 枝條資訊卡 ----------
-  function primaryType(b) {
-    for (var i = 0; i < PRIORITY.length; i++) if (b.flags.indexOf(PRIORITY[i]) >= 0) return PRIORITY[i];
-    return null;
-  }
-  function bar(v, max, cls) {
-    return h('span', { class: 'mbar ' + (cls || ''), role: 'img', 'aria-label': Math.round(v / max * 100) + '%' }, [h('i', { style: 'width:' + Math.round(clampN(v / max, 0, 1) * 100) + '%' })]);
-  }
-  function clampN(x, a, b) { return x < a ? a : (x > b ? b : x); }
-
-  function renderCard(tree, sel, handlers, msg) {
-    var card = $('branch-card');
-    clear(card);
-    var b = sel && tree.branches.get(sel.id);
-    if (!b) {
-      card.classList.remove('open'); card.setAttribute('hidden', '');
-      $('empty-hint').removeAttribute('hidden');
-      return;
-    }
-    card.removeAttribute('hidden'); card.classList.add('open');
-    $('empty-hint').setAttribute('hidden', '');
-    var pt = primaryType(b), thin = sel.t <= OC.P.cut.thinMaxT.value;
-    var bt = pt ? R.branchTypes.filter(function (x) { return x.flag === pt; })[0] : null;
-    var title = bt ? bt.name : KIND_NAME[b.kind];
-    var age = Math.max(0, tree.year - b.bornYear);
-    var head = h('div', { class: 'card-head' }, [
-      h('div', {}, [h('div', { class: 'card-kind', text: KIND_NAME[b.kind] + ' · 第 ' + b.order + ' 階' }), h('h3', { text: title })]),
-      h('button', { class: 'icon-btn', type: 'button', 'aria-label': '取消選取', text: '×', onclick: handlers.cancel })
-    ]);
-    var meta = h('dl', { class: 'meta' }, [
-      h('dt', { text: '枝齡' }), h('dd', { text: age + ' 年' }),
-      h('dt', { text: '長度' }), h('dd', { text: fmt(b.length) + ' 公分' }),
-      h('dt', { text: '高度' }), h('dd', { text: fmt(b.p1.z) + ' 公分' }),
-      h('dt', { text: '受光' }), h('dd', {}, [bar(b.light, 1, 'light'), h('span', { class: 'num', text: ' ' + Math.round(b.light * 100) })]),
-      h('dt', { text: '生長勢' }), h('dd', {}, [bar(b.vigor, 1.5, 'vigor'), h('span', { class: 'num', text: ' ' + b.vigor.toFixed(2) })])
-    ]);
-    var chips = h('div', { class: 'chips' }, b.flags.map(function (f) { return h('span', { class: 'chip f-' + f, text: FLAG_NAME[f] }); }));
-    var cons = h('details', { class: 'consider', open: window.innerWidth >= 900 ? 'open' : false }, [h('summary', { class: 'goal-title', text: '判斷考量' })]);
-    var shown = 0;
-    PRIORITY.forEach(function (f) {
-      if (b.flags.indexOf(f) < 0 || shown >= 3) return;
-      var t = R.branchTypes.filter(function (x) { return x.flag === f; })[0];
-      if (!t) return;
-      shown++;
-      cons.appendChild(h('p', {}, [h('b', { text: t.name + '：' }), t.consider, h('span', { class: 'rule-ref', text: ' ' + t.rule })]));
-    });
-    if (!shown) {
-      cons.appendChild(h('p', { text: b.order === 0 ? '主幹是樹的骨幹，基部不能剪；在高處短截會一併移除其上所有枝條。' : '位置與受光正常。先看看周圍是否擁擠，再決定要不要動它。' }));
-    }
-    var slider = h('label', { class: 'slider' }, [
-      h('span', { text: '剪點位置（從基部起）' }),
-      h('input', { type: 'range', min: '0', max: '100', value: String(Math.round(sel.t * 100)), 'aria-label': '剪點位置', oninput: function (e) { handlers.setT(+e.target.value / 100); } }),
-      h('output', { id: 'cut-out', text: thin ? '基部（疏剪）' : Math.round(sel.t * 100) + '%（短截）' })
-    ]);
-    var actions = h('div', { class: 'card-actions' }, [
-      h('button', { class: 'btn warn', type: 'button', text: '疏剪（從基部）', onclick: handlers.thin }),
-      h('button', { class: 'btn warn', type: 'button', text: '短截（在標記處）', onclick: handlers.head }),
-      h('button', { class: 'btn', type: 'button', text: '先保留', onclick: handlers.keep }),
-      h('button', { class: 'btn ghost', type: 'button', text: '取消', onclick: handlers.cancel })
-    ]);
-    var exp = h('p', { class: 'tiny' }, [h('b', { text: '疏剪：' }), ruleText('R22'), h('br'), h('b', { text: '短截：' }), ruleText('R23')]);
-    card.appendChild(head); card.appendChild(meta); card.appendChild(chips); card.appendChild(cons); card.appendChild(slider);
-    if (msg) card.appendChild(h('p', { class: 'card-msg', role: 'status', text: msg }));
-    card.appendChild(actions); card.appendChild(exp);
-  }
   function ruleText(id) { var r = R.rules.filter(function (x) { return x.id === id; })[0]; return r ? r.response : ''; }
-  function updateCutOut(t) {
-    var o = $('cut-out'); if (!o) return;
-    o.textContent = t <= OC.P.cut.thinMaxT.value ? '基部（疏剪）' : Math.round(t * 100) + '%（短截）';
-  }
-
-  // ---------- 彈窗 ----------
-  function modal(contentNodes, label, onClose) {
-    var root = $('modal-root'); clear(root);
-    var box = h('div', { class: 'modal-box card', role: 'dialog', 'aria-modal': 'true', 'aria-label': label, tabindex: '-1' }, contentNodes);
-    var back = h('div', { class: 'modal-back' }, [box]);
-    root.appendChild(back); root.removeAttribute('hidden');
-    document.body.classList.add('modal-open');
-    box.focus();
-    return box;
-  }
-  function closeModal() {
-    var root = $('modal-root'); clear(root); root.setAttribute('hidden', '');
-    document.body.classList.remove('modal-open');
-  }
-
-  function stat(label, value, sub) {
-    return h('div', { class: 'stat' }, [h('div', { class: 'stat-v num', text: String(value) }), h('div', { class: 'stat-l', text: label }), sub ? h('div', { class: 'stat-s', text: sub }) : null]);
-  }
 
   function metricRows(cur, prev) {
     var wrap = h('div', { class: 'metric-rows' });
@@ -230,29 +78,6 @@
     return wrap;
   }
 
-  function showYear(tree, rec, prevMetrics, handlers, thumb, isLast) {
-    var texts = OC.metrics.yearTexts(rec, tree.scenarioId, 3);
-    var nodes = [
-      h('div', { class: 'modal-head' }, [h('div', { class: 'card-kind', text: '第 ' + rec.year + ' 年　年度結果' }), h('h2', { text: '這一年，樹這樣回應' })]),
-      h('div', { class: 'stats' }, [
-        stat('新梢', rec.newShoots), stat('徒長枝', rec.waterSprouts), stat('開花', rec.flowers), stat('結果', rec.set), stat('採收（相對）', rec.harvest)
-      ]),
-      h('div', { class: 'obs' }, texts.map(function (t) { return h('p', {}, [t.text, h('span', { class: 'rule-ref', text: ' ' + t.rule })]); })),
-      h('div', { class: 'goal-title', text: '十項指標（相對指數，與去年比較）' }),
-      metricRows(rec.metrics, prevMetrics),
-      h('p', { class: 'ex-msg err', id: 'album-warn', role: 'alert', hidden: '', text: '瀏覽器空間不足，這張照片沒有保存' }),
-      h('div', { class: 'modal-actions' }, [
-        h('button', { class: 'btn', type: 'button', id: 'btn-album', text: '存進相簿', onclick: function () {
-          var ok = handlers.album(thumb), btn = this;
-          btn.disabled = true; btn.textContent = ok ? '已存進相簿' : '沒有保存';
-          var m = $('album-warn'); if (m) { m.hidden = ok; }
-        } }),
-        h('button', { class: 'btn primary', type: 'button', text: isLast ? '看五年總評' : '下一個冬天', onclick: isLast ? handlers.final : handlers.next })
-      ])
-    ];
-    if (!texts.length) nodes.splice(2, 1);
-    modal(nodes, '年度結果');
-  }
 
   // 「下載結果圖」按鈕：產生中停用，失敗時在 msgId 指定的位置說明
   function imageButton(fn, msgId) {
@@ -266,32 +91,6 @@
         .then(function () { btn.disabled = false; btn.textContent = '下載結果圖'; });
     });
     return btn;
-  }
-
-  function showFinal(tree, review, handlers) {
-    var sc = OC.scenarios.find(tree.scenarioId);
-    var nodes = [
-      h('div', { class: 'modal-head' }, [h('div', { class: 'card-kind', text: sc.name + ' · 五年總評' }), h('h2', { text: review.label })]),
-      h('div', { class: 'grade-row' }, [
-        h('div', { class: 'grade', 'aria-label': '等第 ' + review.grade, text: review.grade }),
-        h('div', {}, [h('div', { class: 'num big', text: review.score + ' 分' }), h('div', { class: 'muted', text: '五年平均 ' + review.avg + '、最後一年 ' + review.lastScore + '（相對指數）' })])
-      ]),
-      h('div', { class: 'two-col' }, [
-        h('div', {}, [h('div', { class: 'goal-title', text: '做得好的地方' })].concat(review.strengths.length ? review.strengths.map(function (s) { return h('p', { class: 'good', text: s.text }); }) : [h('p', { class: 'muted', text: '這五年沒有特別突出的項目。' })])),
-        h('div', {}, [h('div', { class: 'goal-title', text: '可以再改進' })].concat(review.improvements.length ? review.improvements.map(function (s) { return h('p', { class: 'improve', text: s.text }); }) : [h('p', { class: 'muted', text: '沒有明顯落後的項目。' })]))
-      ]),
-      h('div', { class: 'goal-title', text: '五年平均指標' }), metricRows(review.avgMetrics, null),
-      h('p', { class: 'tiny' }, ['相關規則：' + review.ruleRefs.join('、')]),
-      h('p', { class: 'disclaimer', text: R.meta.disclaimer }),
-      h('p', { class: 'ex-msg', id: 'final-img-msg', role: 'status', hidden: '' }),
-      h('div', { class: 'modal-actions' }, [
-        imageButton(handlers.image, 'final-img-msg'),
-        h('button', { class: 'btn', type: 'button', text: '看研究筆記', onclick: function () { closeModal(); location.hash = '#notes'; } }),
-        h('button', { class: 'btn', type: 'button', text: '換一棵樹', onclick: handlers.other }),
-        h('button', { class: 'btn primary', type: 'button', text: '同一棵樹重新來過', onclick: handlers.again })
-      ])
-    ];
-    modal(nodes, '五年總評');
   }
 
   // ---------- 研究筆記 ----------
@@ -433,7 +232,7 @@
       cal.appendChild(r);
     });
     el.appendChild(cal);
-    el.appendChild(h('p', { class: 'tiny', text: R.calendar.note + '（' + R.calendar.source.join('、') + '）' }));
+    el.appendChild(h('p', { class: 'tiny', text: R.calendar.note }));
     // 樹形
     el.appendChild(h('h3', { text: '樹形' }));
     var forms = h('div', { class: 'forms' });
@@ -443,7 +242,7 @@
       forms.appendChild(h('div', { class: 'card form' }, [h('h4', { text: f[1] }), h('div', { class: 'form-pair' }, [c1, c2]), h('p', { class: 'muted', text: ruleText(f[2]) })]));
     });
     el.appendChild(forms);
-    var rows = R.techRefs.map(function (t) { return h('tr', {}, [h('th', { scope: 'row', text: t.item }), h('td', { text: t.value }), h('td', { class: 'num', text: t.source })]); });
+    var rows = R.techRefs.map(function (t) { return h('tr', {}, [h('th', { scope: 'row', text: t.item }), h('td', { text: t.value })]); });
     el.appendChild(h('div', { class: 'table-wrap' }, [h('table', { class: 'tbl' }, [h('caption', { text: '技術參考值' }), h('tbody', {}, rows)])]));
     el.appendChild(h('p', { class: 'tiny', text: R.techRefsNote }));
     // 枝條辨識
@@ -452,7 +251,7 @@
     R.branchTypes.forEach(function (t) {
       bt.appendChild(h('article', { class: 'card type' }, [
         h('div', { class: 'chip f-' + t.flag, text: t.name }),
-        h('p', { text: t.desc }), h('p', { class: 'muted', text: t.consider }), h('span', { class: 'rule-ref', text: t.rule })
+        h('p', { text: t.desc }), h('p', { class: 'muted', text: t.consider })
       ]));
     });
     el.appendChild(bt);
@@ -478,9 +277,279 @@
     }, 0);
   }
 
+
+  // ================= 遊戲介面（v0.4） =================
+  var SCN_LABEL = { young: '幼樹', early: '初結果', mature: '成年樹', old: '老樹' };
+  var DIFF = [{ id: 'easy', label: '輕鬆', mult: 0.8 }, { id: 'normal', label: '一般', mult: 1.0 }, { id: 'hard', label: '挑戰', mult: 1.2 }];
+  var NS = 'http://www.w3.org/2000/svg';
+  function svg(vb, inner, cls, size) {
+    var s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', vb); s.setAttribute('aria-hidden', 'true');
+    if (cls) s.setAttribute('class', cls); if (size) { s.setAttribute('width', size); s.setAttribute('height', size); }
+    s.innerHTML = inner; return s;
+  }
+  function treeIcon(id) {
+    var o = {
+      young: '<path d="M32 58V38" stroke="#7A5638" stroke-width="3" stroke-linecap="round"/><ellipse cx="25" cy="36" rx="8" ry="4.5" fill="#8FB069" transform="rotate(-25 25 36)"/><ellipse cx="39" cy="31" rx="8" ry="4.5" fill="#6C9A47" transform="rotate(25 39 31)"/><ellipse cx="32" cy="25" rx="5" ry="7" fill="#8FB069"/>',
+      early: '<path d="M32 58V34" stroke="#7A5638" stroke-width="4" stroke-linecap="round"/><path d="M32 42l-9-8M32 38l9-10" stroke="#7A5638" stroke-width="2.4" stroke-linecap="round"/><circle cx="32" cy="26" r="15" fill="#4F6B3A"/><circle cx="24" cy="31" r="9" fill="#5E7F43"/><circle cx="41" cy="30" r="9" fill="#5E7F43"/><circle cx="29" cy="23" r="3" fill="#fff"/>',
+      mature: '<path d="M32 59V32" stroke="#7A5638" stroke-width="5" stroke-linecap="round"/><path d="M32 44l-11-9M32 40l12-11" stroke="#7A5638" stroke-width="3" stroke-linecap="round"/><ellipse cx="32" cy="24" rx="23" ry="17" fill="#3A5128"/><ellipse cx="21" cy="30" rx="12" ry="9" fill="#4F6B3A"/><ellipse cx="43" cy="29" rx="12" ry="9" fill="#4F6B3A"/><circle cx="24" cy="21" r="3" fill="#fff"/><circle cx="38" cy="18" r="3" fill="#fff"/><circle cx="31" cy="28" r="2.6" fill="#E9B83A"/>',
+      old: '<path d="M30 60c1-10 0-20-2-30M34 60c-1-10 1-20 3-30" stroke="#6B4A33" stroke-width="5" stroke-linecap="round" fill="none"/><path d="M29 36l-12-12M36 34l13-14M32 30l-1-14" stroke="#6B4A33" stroke-width="3" stroke-linecap="round"/><ellipse cx="32" cy="16" rx="26" ry="12" fill="#2F4A24"/><ellipse cx="16" cy="26" rx="10" ry="7" fill="#3A5128"/><ellipse cx="49" cy="24" rx="10" ry="7" fill="#3A5128"/><circle cx="26" cy="12" r="2.6" fill="#fff"/><circle cx="42" cy="14" r="2.6" fill="#fff"/>'
+    }[id];
+    return svg('0 0 64 64', '<ellipse cx="32" cy="60" rx="22" ry="3" fill="rgba(60,70,40,.18)"/>' + o, 'tree-ico', 56);
+  }
+  var HAND = '<path d="M20 6c-2 0-3.5 1.4-3.5 3.2V22l-3-3c-1.3-1.2-3.3-1.1-4.4.3-1 1.2-.9 3 .3 4.1l8 8.1c1.9 1.9 4.4 3 7.1 3h5.8c4.1 0 7.4-3.3 7.4-7.4V20c0-1.7-1.300-3-3-3-.8 0-1.500.3-2 .8 0-1.700-1.400-3-3-3-.9 0-1.700.4-2.200 1-.5-1.200-1.700-2-3-2-.4 0-.8.1-1.200.2V9.200C23.500 7.400 22 6 20 6z" fill="#fff" stroke="#3A5128" stroke-width="2" stroke-linejoin="round"/>';
+  function handSVG() { return svg('0 0 44 44', HAND, 'hand-ico', 44); }
+  var SPK = '<path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/>';
+  function soundIcon(mode) {
+    var inner = SPK;
+    if (mode === 'all') inner += '<path d="M16 8.500a5 5 0 010 7M18.500 6a8.500 8.500 0 010 12" stroke="currentColor" stroke-width="1.800" fill="none" stroke-linecap="round"/><circle cx="21" cy="19.500" r="1.800" fill="currentColor"/>';
+    else if (mode === 'ambient') inner += '<path d="M16 8.500a5 5 0 010 7M18.500 6a8.500 8.500 0 010 12" stroke="currentColor" stroke-width="1.800" fill="none" stroke-linecap="round"/>';
+    else inner += '<path d="M16 9l6 6M22 9l-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>';
+    return svg('0 0 24 24', inner, 'snd-ico', 24);
+  }
+  var BADGE_ICO = {
+    light: '<circle cx="12" cy="12" r="4.500" fill="#E9B83A"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" stroke="#E9B83A" stroke-width="2" stroke-linecap="round"/>',
+    vigor: '<path d="M12 21V11" stroke="#4F6B3A" stroke-width="2.200" stroke-linecap="round"/><path d="M12 13C6 13 4 9 4 5c5 0 8 2 8 8zM12 11c0-5 3-7 8-7 0 4-2 7-8 7z" fill="#8FB069"/>',
+    bud: '<ellipse cx="12" cy="11" rx="5" ry="7" fill="#F4F1DC" stroke="#7C9C58" stroke-width="1.600"/><path d="M12 18v4" stroke="#7C9C58" stroke-width="2" stroke-linecap="round"/>',
+    sprout: '<path d="M12 22V8" stroke="#7A5638" stroke-width="2.500" stroke-linecap="round"/><path d="M12 9l-5-5M12 6l5-4" stroke="#7A5638" stroke-width="2" stroke-linecap="round"/>',
+    height: '<path d="M7 3v18M7 5h6M7 9h4M7 13h6M7 17h4" stroke="#7A5638" stroke-width="2" stroke-linecap="round"/><path d="M18 8l-2.500 3h5zM18 16l-2.500-3h5z" fill="#4F6B3A"/>'
+  };
+
+  function renderHome(el, o) {
+    clear(el);
+    var pick = o.pick;
+    var brand = h('div', { class: 'brand' }, [
+      h('div', { class: 'brand-row' }, [flowerSVG(40), h('h1', { text: '油茶五年計畫' })]),
+      h('p', { class: 'tagline', text: '冬天剪一刀，一年後見分曉。' })
+    ]);
+    var cards = h('div', { class: 'tree-cards', role: 'radiogroup', 'aria-label': '選一棵樹' });
+    R.scenarios.forEach(function (sc) {
+      var b = h('button', { type: 'button', class: 'tree-card', role: 'radio', 'data-scn': sc.id, 'aria-checked': String(pick.scn === sc.id), 'aria-label': (SCN_LABEL[sc.id] || sc.short) + '，' + sc.age + ' 年生' }, [
+        treeIcon(sc.id), h('span', { class: 'tc-text' }, [h('span', { class: 'tc-name', text: SCN_LABEL[sc.id] || sc.short }), h('span', { class: 'tc-age num', text: sc.age + ' 年生' })])
+      ]);
+      b.addEventListener('click', function () {
+        pick.scn = sc.id; o.onPick(pick);
+        Array.prototype.forEach.call(cards.children, function (c) { c.setAttribute('aria-checked', String(c === b)); });
+      });
+      cards.appendChild(b);
+    });
+    var diff = h('div', { class: 'seg diff', role: 'radiogroup', 'aria-label': '難度' });
+    DIFF.forEach(function (d) {
+      var b = h('button', { type: 'button', role: 'radio', 'data-diff': d.id, 'aria-checked': String(pick.diff === d.id), text: d.label });
+      b.addEventListener('click', function () {
+        pick.diff = d.id; o.onPick(pick);
+        Array.prototype.forEach.call(diff.children, function (c) { c.setAttribute('aria-checked', String(c === b)); });
+      });
+      diff.appendChild(b);
+    });
+    var panel = h('div', { class: 'panel' }, [
+      h('button', { type: 'button', id: 'btn-tutorial', class: 'tut-btn', onclick: o.tutorial }, [handSVG(), h('span', { text: o.tutorialDone ? '再跟著剪一個冬天' : '第一次玩？跟著剪一個冬天' })]),
+      h('div', { class: 'panel-label', text: '選一棵樹' }), cards,
+      h('div', { class: 'panel-label', text: '難度' }), diff,
+      h('button', { type: 'button', id: 'btn-go', class: 'go', text: '下田', onclick: o.start }),
+      o.hasSave ? h('button', { type: 'button', id: 'btn-resume', class: 'linkish', text: '繼續上次的樹', onclick: o.resume }) : null
+    ]);
+    el.appendChild(brand); el.appendChild(panel);
+    el.appendChild(h('p', { class: 'foot-line', text: '教育用相對指數，不代表實際產量與收益。' }));
+  }
+
+  // ---------- 修剪量環 ----------
+  var RING_C = 2 * Math.PI * 22;
+  function ringTierColor(key) { return { low: '#5E8A3A', caution: '#E9B83A', high: '#D9822B', severe: '#B5532F' }[key] || '#5E8A3A'; }
+  function updateRing(loss, preview, hard) {
+    var tier = OC.metrics.leafLossTier(loss + preview), pct = Math.round(loss * 100), pp = Math.round((loss + preview) * 100);
+    var ring = $('ring');
+    var fill = $('ring-fill'), pv = $('ring-prev');
+    fill.setAttribute('stroke-dasharray', (Math.min(1, loss) * RING_C).toFixed(1) + ' ' + RING_C.toFixed(1));
+    fill.setAttribute('stroke', ringTierColor(OC.metrics.leafLossTier(loss).key));
+    pv.setAttribute('stroke-dasharray', (Math.min(1, preview + loss) * RING_C).toFixed(1) + ' ' + RING_C.toFixed(1));
+    pv.setAttribute('stroke', ringTierColor(tier.key));
+    pv.style.opacity = preview > 0.001 ? '0.45' : '0';
+    $('ring-pct').textContent = hard ? '' : (preview > 0.001 ? pp : pct) + '%';
+    ring.setAttribute('data-tier', tier.key);
+    ring.classList.toggle('pulse', loss + preview > 0.25);
+    ring.setAttribute('aria-label', '修剪量 ' + (preview > 0.001 ? pp : pct) + '%，' + tier.label);
+    $('ring-note').textContent = tier.message.replace('{pct}', preview > 0.001 ? pp : pct);
+  }
+
+  // ---------- 資訊泡泡 ----------
+  var TYPE_HINT = {
+    waterSprout: '直立快長，容易遮光', crossing: '兩枝相碰，留一枝就好', inward: '往內長，讓內膛變悶', overlap: '和鄰枝搶同一塊空間',
+    dead: '已經沒有活葉', weak: '葉少又遮蔭，長不好', fruiting: '結果的主力，先留著', tooHigh: '太高，採收要爬梯'
+  };
+  function branchInfo(tree, b) {
+    var pt = null, i;
+    for (i = 0; i < PRIORITY.length; i++) if (b.flags.indexOf(PRIORITY[i]) >= 0) { pt = PRIORITY[i]; break; }
+    var bt = pt ? R.branchTypes.filter(function (x) { return x.flag === pt; })[0] : null;
+    var name = bt ? bt.name : KIND_NAME[b.kind];
+    var hint = pt ? TYPE_HINT[pt] : (b.order === 0 ? '樹的骨幹，基部不能剪' : (b.order === 1 ? '撐起樹冠的骨幹' : '位置正常，看周圍擠不擠'));
+    return { name: name, hint: hint, type: pt || 'normal' };
+  }
+  function fillBubble(el, info) {
+    clear(el);
+    el.setAttribute('data-type', info.type);
+    el.appendChild(svg('0 0 24 24', '<path d="M12 21V11" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/><path d="M12 13C6 13 4 9 4 5c5 0 8 2 8 8zM12 11c0-5 3-7 8-7 0 4-2 7-8 7z" fill="currentColor"/>', 'bb-ico', 22));
+    el.appendChild(h('div', {}, [h('b', { text: info.name }), h('span', { text: info.hint })]));
+  }
+
+  // ---------- 年度小卡 ----------
+  function firstSentence(t, max) {
+    var i = t.indexOf('。'), s = i >= 0 ? t.slice(0, i + 1) : t;
+    if (s.length > max) { var j = s.lastIndexOf('，', max - 1); s = j > 4 ? s.slice(0, j) + '。' : s.slice(0, max - 1) + '…'; }
+    return s;
+  }
+  function buildBadges(tree, rec, prevRec, base) {
+    var pm = prevRec ? prevRec.metrics : tree.startMetrics, c = [];
+    function add(key, label, delta, norm, goodUp) { if (!isFinite(delta) || Math.abs(norm) < 0.04) return; c.push({ key: key, label: label, dir: delta > 0 ? 'up' : 'down', good: goodUp === null ? null : (delta > 0) === goodUp, mag: Math.abs(norm) }); }
+    add('light', '採光', rec.light - rec.lightPrev, (rec.light - rec.lightPrev) / 15, true);
+    if (pm) add('vigor', '樹勢', rec.metrics.vigor - pm.vigor, (rec.metrics.vigor - pm.vigor) / 15, true);
+    var pb = prevRec ? prevRec.newBuds : base.buds;
+    add('bud', '花芽', rec.newBuds - pb, (rec.newBuds - pb) / Math.max(20, pb), true);
+    if (rec.waterSprouts > 0) add('sprout', '徒長枝', rec.waterSprouts, rec.waterSprouts / 3, false);
+    var ph = prevRec ? prevRec.height : base.height;
+    add('height', '樹高', rec.height - ph, (rec.height - ph) / 40, null);
+    c.sort(function (a, b) { return b.mag - a.mag; });
+    return c.slice(0, 3);
+  }
+  function yearCard(root, d, hd) {
+    clear(root);
+    var big = h('span', { class: 'yc-num num', text: '0' });
+    var badges = h('div', { class: 'yc-badges' }, d.badges.map(function (b) {
+      return h('div', { class: 'badge' + (b.good === true ? ' good' : (b.good === false ? ' bad' : '')) }, [svg('0 0 24 24', BADGE_ICO[b.key], 'bd-ico', 22), h('span', { text: b.label }), h('b', { text: b.dir === 'up' ? '▲' : '▼' })]);
+    }));
+    var detail = h('div', { class: 'yc-detail', id: 'yc-detail', hidden: '' }, [metricRows(d.metrics, d.prevMetrics)]);
+    var acts = [h('button', { type: 'button', class: 'btn primary big-btn', id: 'yc-next', text: d.nextLabel, onclick: hd.next })];
+    if (!d.tutorial) {
+      acts.push(h('button', { type: 'button', class: 'btn', id: 'yc-detail-btn', text: '看細節', onclick: function () { var x = $('yc-detail'); x.hidden = !x.hidden; this.textContent = x.hidden ? '看細節' : '收起'; } }));
+    }
+    var card = h('div', { class: 'ycard', role: 'dialog', 'aria-label': '年度小卡' }, [
+      h('div', { class: 'yc-kicker', text: '第 ' + d.year + ' 年' }),
+      h('div', { class: 'yc-line' }, [h('span', { text: '今年收成' }), big, h('span', { text: '顆茶果' })]),
+      badges,
+      d.note ? h('p', { class: 'yc-note', text: d.note }) : null,
+      detail,
+      h('div', { class: 'yc-actions' }, acts),
+      d.tutorial ? null : h('button', { type: 'button', class: 'linkish', id: 'yc-retry', text: '重剪這個冬天', onclick: hd.retry })
+    ]);
+    root.appendChild(h('div', { class: 'card-back' }, [card]));
+    root.hidden = false;
+    var t0 = performance.now(), N = d.harvest, red = false;
+    try { red = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { }
+    if (red || N <= 0) big.textContent = String(N);
+    else (function tick(now) { var p = Math.min(1, (now - t0) / 900); big.textContent = String(Math.round(N * (1 - Math.pow(1 - p, 3)))); if (p < 1 && big.isConnected) requestAnimationFrame(tick); })(t0);
+    var nb = $('yc-next'); if (nb) nb.focus();
+  }
+  function closeCard(root) { clear(root); root.hidden = true; }
+
+  // ---------- 五年結算 ----------
+  function starSVG(on) { return svg('0 0 24 24', '<path d="M12 2.500l2.900 6 6.500.9-4.700 4.600 1.100 6.500L12 17.400 6.200 20.500l1.100-6.500L2.600 9.400 9.100 8.500z" fill="' + (on ? '#E9B83A' : 'none') + '" stroke="' + (on ? '#B8871A' : '#B9AF8E') + '" stroke-width="1.600" stroke-linejoin="round"/>', 'star' + (on ? ' on' : ''), 44); }
+  function finalCard(root, d, hd) {
+    clear(root);
+    var stars = h('div', { class: 'fc-stars', role: 'img', 'aria-label': d.stars + ' 顆星' }, [1, 2, 3].map(function (i) { return starSVG(i <= d.stars); }));
+    var mx = Math.max.apply(null, d.harvests.concat([1]));
+    var bars = h('div', { class: 'fc-bars', role: 'img', 'aria-label': '五年收成' }, d.harvests.map(function (v, i) {
+      return h('div', { class: 'fc-bar' }, [h('i', { style: 'height:' + Math.max(8, Math.round(v / mx * 100)) + '%' }), h('span', { class: 'num', text: String(Math.round(v)) })]);
+    }));
+    var msg = h('p', { class: 'ex-msg', id: 'final-img-msg', role: 'status', hidden: '' });
+    var card = h('div', { class: 'fcard', role: 'dialog', 'aria-label': '五年結算' }, [
+      h('div', { class: 'yc-kicker', text: d.scn + ' · ' + d.diff }),
+      stars,
+      h('div', { class: 'fc-score num', id: 'fc-score', text: String(d.score) }),
+      h('div', { class: 'fc-title', id: 'fc-title', text: d.title }),
+      d.isNew ? h('div', { class: 'fc-new', text: '新紀錄' }) : (d.best != null ? h('div', { class: 'fc-best num', text: '最佳 ' + d.best }) : null),
+      bars,
+      msg,
+      h('div', { class: 'fc-actions' }, [
+        h('button', { type: 'button', class: 'btn primary big-btn', id: 'fc-why', text: '為什麼會這樣？', onclick: hd.why }),
+        imageButton(hd.image, 'final-img-msg'),
+        h('button', { type: 'button', class: 'btn', id: 'fc-again', text: '同一棵樹再挑戰', onclick: hd.again }),
+        h('button', { type: 'button', class: 'btn', id: 'fc-other', text: '換一棵樹', onclick: hd.other })
+      ]),
+      h('p', { class: 'tiny', text: '教育用相對指數，不代表實際產量與收益。' })
+    ]);
+    root.appendChild(h('div', { class: 'card-back' }, [card]));
+    root.hidden = false;
+    var w = $('fc-why'); if (w) w.focus();
+  }
+
+  // ---------- 五年回顧 ----------
+  function ruleById(id) { return R.rules.filter(function (x) { return x.id === id; })[0] || null; }
+  function reviewData(tree, review) {
+    var years = tree.history.map(function (rec) {
+      var texts = OC.metrics.yearTexts(rec, tree.scenarioId, 2);
+      var did = (rec.thinN + rec.headN) ? ('疏剪 ' + rec.thinN + ' 刀、短截 ' + rec.headN + ' 刀，剪掉活葉面積 ' + Math.round(rec.cutRatio * 100) + '%。') : '這個冬天沒有修剪。';
+      var rule = null;
+      for (var i = 0; i < texts.length && !rule; i++) rule = ruleById(texts[i].rule);
+      if (!rule) rule = ruleById(rec.headN > rec.thinN ? 'R23' : 'R22');
+      return { year: rec.year, harvest: rec.harvest, did: did, resp: texts.map(function (t) { return t.text; }), learn: rule ? { title: rule.topic, text: rule.response } : null };
+    });
+    var next = review.improvements.slice(0, 2).map(function (x) { return x.text; });
+    if (!next.length) next = ['這次沒有明顯落後的項目。換一棵樹，或調高難度再試一次。'];
+    return { years: years, next: next };
+  }
+  function renderReview(el, d, hd) {
+    clear(el);
+    var detail = h('div', { class: 'rv-detail', id: 'rv-detail', 'aria-live': 'polite' });
+    var cells = h('div', { class: 'rv-cells', role: 'tablist', 'aria-label': '五年時間軸' });
+    function show(i) {
+      Array.prototype.forEach.call(cells.children, function (c, k) { c.setAttribute('aria-selected', String(k === i)); });
+      clear(detail);
+      if (i >= d.years.length) {
+        detail.appendChild(h('h3', { text: '下次可以試試' }));
+        d.next.forEach(function (t) { detail.appendChild(h('p', { class: 'rv-p', text: t })); });
+        return;
+      }
+      var y = d.years[i];
+      detail.appendChild(h('h3', { text: '第 ' + y.year + ' 年冬，你做了什麼' }));
+      detail.appendChild(h('p', { class: 'rv-p', text: y.did }));
+      detail.appendChild(h('h3', { text: '隔年樹怎麼回應' }));
+      (y.resp.length ? y.resp : ['樹照著自己的節奏長。']).forEach(function (t) { detail.appendChild(h('p', { class: 'rv-p', text: t })); });
+      if (y.learn) detail.appendChild(h('div', { class: 'rv-learn' }, [h('div', { class: 'rv-learn-k', text: '學到的事 · ' + y.learn.title }), h('p', { text: y.learn.text })]));
+    }
+    d.years.forEach(function (y, i) {
+      var th = d.thumbs[y.year] ? h('img', { src: d.thumbs[y.year], alt: '第 ' + y.year + ' 年的樹', width: '96', height: '120' }) : h('div', { class: 'rv-ph' }, [flowerSVG(36)]);
+      var b = h('button', { type: 'button', class: 'rv-cell', role: 'tab', 'data-year': y.year, 'aria-selected': 'false' }, [th, h('span', { class: 'rv-y', text: '第 ' + y.year + ' 年' }), h('span', { class: 'rv-h num', text: y.harvest + ' 顆' })]);
+      b.addEventListener('click', function () { show(i); });
+      cells.appendChild(b);
+    });
+    var nb = h('button', { type: 'button', class: 'rv-cell rv-next', role: 'tab', 'data-year': 'next', 'aria-selected': 'false' }, [h('div', { class: 'rv-ph' }, [svg('0 0 24 24', '<path d="M12 3l2.200 5.500L20 9l-4.300 3.800L17 19l-5-3-5 3 1.300-6.200L4 9l5.800-.5z" fill="#E9B83A"/>', '', 34)]), h('span', { class: 'rv-y', text: '下次' })]);
+    nb.addEventListener('click', function () { show(d.years.length); });
+    cells.appendChild(nb);
+    var head = h('div', { class: 'rv-head' }, [h('h2', { text: '五年回顧' }), h('p', { class: 'muted', text: d.scn })]);
+    var acts = h('div', { class: 'rv-actions' }, [
+      h('button', { type: 'button', class: 'btn', id: 'rv-back', text: '回到結算', onclick: hd.back }),
+      h('button', { type: 'button', class: 'btn primary', id: 'rv-again', text: '同一棵樹再挑戰', onclick: hd.again }),
+      h('button', { type: 'button', class: 'btn', id: 'rv-other', text: '換一棵樹', onclick: hd.other })
+    ]);
+    el.appendChild(h('div', { class: 'rv-wrap' }, [head, cells, detail, acts]));
+    show(0);
+  }
+
+  // ---------- 選單 ----------
+  function renderMenu(el, hd) {
+    clear(el);
+    var f = OC.audio.flags;
+    function sw(label, key) {
+      var b = h('button', { type: 'button', class: 'menu-row sw', role: 'switch', 'data-k': key, 'aria-checked': String(!!f[key]) }, [h('span', { text: label }), h('i', { class: 'sw-knob' })]);
+      b.addEventListener('click', function () { OC.audio.setFlag(key, !f[key]); b.setAttribute('aria-checked', String(!!f[key])); hd.soundChanged(); });
+      return b;
+    }
+    el.appendChild(h('div', { class: 'menu-box', role: 'dialog', 'aria-label': '選單' }, [
+      h('div', { class: 'menu-head' }, [h('b', { text: '選單' }), h('button', { type: 'button', class: 'icon-btn', 'aria-label': '關閉選單', text: '×', onclick: hd.close })]),
+      h('a', { class: 'menu-row', href: '#guide', id: 'mn-guide', text: '修剪手冊' }),
+      h('a', { class: 'menu-row', href: '#notes', id: 'mn-notes', text: '研究筆記' }),
+      h('div', { class: 'menu-sec', text: '聲音' }),
+      sw('背景音樂', 'music'), sw('環境音', 'ambient'), sw('音效', 'sfx'),
+      h('div', { class: 'menu-sec', text: '其他' }),
+      h('button', { type: 'button', class: 'menu-row', id: 'mn-top', text: '俯視看樹形', onclick: hd.top }),
+      h('button', { type: 'button', class: 'menu-row', id: 'mn-restart', text: '重新開始', onclick: hd.restart }),
+      h('a', { class: 'menu-row', href: '../index.html', id: 'mn-site', text: '回到好油品味' })
+    ]));
+  }
+
   OC.ui = {
-    init: init, h: h, $: $, renderHome: renderHome, updateHead: updateHead, updatePredict: updatePredict, renderCard: renderCard,
-    updateCutOut: updateCutOut, showYear: showYear, showFinal: showFinal, closeModal: closeModal, renderNotes: renderNotes,
-    renderGuide: renderGuide, isCandidate: isCandidate, hintCandidates: hintCandidates, drawChart: drawChart
+    init: init, h: h, $: $, clear: clear, svg: svg, flowerSVG: flowerSVG, soundIcon: soundIcon, handSVG: handSVG, DIFF: DIFF, SCN_LABEL: SCN_LABEL,
+    renderHome: renderHome, updateRing: updateRing, branchInfo: branchInfo, fillBubble: fillBubble, buildBadges: buildBadges, firstSentence: firstSentence,
+    yearCard: yearCard, closeCard: closeCard, finalCard: finalCard, reviewData: reviewData, renderReview: renderReview, renderMenu: renderMenu,
+    renderNotes: renderNotes, renderGuide: renderGuide, isCandidate: isCandidate, hintCandidates: hintCandidates, drawChart: drawChart
   };
 })();
