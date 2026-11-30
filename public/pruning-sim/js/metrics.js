@@ -299,8 +299,26 @@
     };
   }
 
+
+  // v0.5：連續的夏季密度值（0–1.5，數字越大越密）與判定標籤；只讀、不影響引擎。
+  // 對應 densityBreaks：平均採光 0.7／0.5／0.35 分別落在 0.8／1.05／1.25。
+  var DENS_PTS = [[1.0, 0.5], [0.7, 0.8], [0.5, 1.05], [0.35, 1.25], [0, 1.5]];
+  function densityValue(ml) {
+    var pts = DENS_PTS;
+    if (ml >= pts[0][0]) return pts[0][1];
+    for (var i = 1; i < pts.length; i++) {
+      if (ml >= pts[i][0]) { var a = pts[i - 1], b = pts[i], u = (ml - a[0]) / (b[0] - a[0]); return a[1] + (b[1] - a[1]) * u; }
+    }
+    return pts[pts.length - 1][1];
+  }
+  function densityLabel(d) { return d < 0.8 ? '疏' : (d <= 1.05 ? '剛好' : (d <= 1.25 ? '偏密' : '過密')); }
+  function predictView(tree) {
+    var p = predict(tree), d = densityValue(p.meanLight);
+    return { density: d, label: densityLabel(d), nextBuds: Math.round(p.nextBuds), cutRatio: p.cutRatio, waterSprouts: p.waterSprouts, meanLight: p.meanLight };
+  }
+
   OC.metrics = {
-    setRules: setRules, computeLight: computeLight, evaluate: evaluate, score: score, predict: predict, finalReview: finalReview,
+    setRules: setRules, computeLight: computeLight, evaluate: evaluate, score: score, predict: predict, predictView: predictView, densityValue: densityValue, densityLabel: densityLabel, finalReview: finalReview,
     yearTexts: yearTexts, leafLossTier: leafLossTier, heightTier: heightTier, easeAt: easeAt, interp: interp, fill: fill, meanLight: meanLight, innerLight: innerLight, C: C
   };
   if (typeof module !== 'undefined') module.exports = OC.metrics;

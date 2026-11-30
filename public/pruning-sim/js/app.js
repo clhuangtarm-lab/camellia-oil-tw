@@ -5,9 +5,11 @@
   var rules, P, renderer = null;
   var S = {
     screen: 'home', phase: 'home', tree: null, demo: null, winterSnapshot: null, scenarioId: null, seed: 0, difficulty: 'normal',
-    view: 'side', overlay: 'none', showHeight: false, selected: null, hover: null, bubbleId: null, album: [], finished: false,
+    view: 'side', overlay: 'none', showHeight: false, selected: null, hover: null, album: [], finished: false,
     thumbs: {}, speed: 'mid', pick: { scn: 'mature', diff: 'normal' }, tutorial: null, pb: null, sv: null, glow: null, basketN: 0,
-    hideIds: null, trunc: null, veil: 0, msg: ''
+    hideIds: null, trunc: null, veil: 0, msg: '',
+    cam: { yaw: 0, zoom: 1, px: 0, py: 0 }, camAnim: null, camSaved: null, inertia: null,
+    hintsOn: false, visited: new Set(), cands: [], pred: null, ipOpen: false, leaving: false, paused: false
   };
   var reduce = false;
   try { reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { }
@@ -15,13 +17,16 @@
   var TL_DESC = ['新梢從枝端冒出來', '花芽在夏天悄悄形成', '果實成熟，落進籃子', '白花開了，新果結上'];
   var SEASON_CH = ['春', '夏', '秋', '冬'];
   var lastTs = 0, dirty = true, debrisStack = [], albumFull = false, lastThud = 0, lastLanded = 0, lastSeasonSent = -1, prevHash = '#home';
+  var ZMIN = 0.8, ZMAX = 2.2;
 
   function lsGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { window.localStorage.setItem(k, v); return true; } catch (e) { return false; } }
   function diffInfo(id) { return UI.DIFF.filter(function (d) { return d.id === id; })[0] || UI.DIFF[1]; }
+  function ease(x) { return x * x * (3 - 2 * x); }
+  function clamp(x, a, b) { return x < a ? a : (x > b ? b : x); }
 
   // ---------- 存讀 ----------
-  function saveObject() { return { scenarioId: S.scenarioId, seed: S.seed, tree: TR.toJSON(S.tree), finished: S.finished, difficulty: S.difficulty }; }
+  function saveObject() { return { scenarioId: S.scenarioId, seed: S.seed, tree: TR.toJSON(S.tree), finished: S.finished || S.tree.year > 5, difficulty: S.difficulty }; }
   function save() {
     if (!S.tree || S.tutorial) return;
     lsSet('oc.save', JSON.stringify(saveObject()));
@@ -33,6 +38,7 @@
     try { var o = JSON.parse(raw); if (o && o.tree && o.tree.branches) return o; } catch (e) { }
     return null;
   }
+  function defaultHints() { S.hintsOn = S.difficulty === 'easy'; }
   function restore(o) {
     S.scenarioId = o.scenarioId; S.seed = o.seed; S.finished = !!o.finished; S.difficulty = o.difficulty || 'normal'; S.tutorial = null;
     S.tree = TR.fromJSON(o.tree);
@@ -40,12 +46,13 @@
     var snap = TR.clone(S.tree);
     while (snap.log.length) TR.undo(snap);
     S.winterSnapshot = snap;
+    S.cam = { yaw: 0, zoom: 1, px: 0, py: 0 }; S.camAnim = null; S.camSaved = null; S.showHeight = false; defaultHints();
     resetWinterState(); S.phase = S.finished ? 'final' : 'winter';
   }
   function resetWinterState() {
-    S.selected = null; S.msg = ''; S.sv = null; S.pb = null; S.hideIds = null; S.trunc = null; S.veil = 0; debrisStack = []; hideBubble();
+    S.selected = null; S.msg = ''; S.sv = null; S.pb = null; S.hideIds = null; S.trunc = null; S.veil = 0; debrisStack = []; S.visited = new Set(); S.pred = null; S.paused = false;
     if (renderer) { renderer.clearFx(); renderer.invalidate(); }
-    if (S.tree) { renderer && renderer.fitTo(S.tree, S.view === 'top'); computeGlow(); }
+    if (S.tree) { renderer && renderer.fitTo(S.tree, false); computeGlow(); refreshPred(); }
     S.basketN = S.tree && S.tree.history.length ? Math.min(40, renderer ? S.basketN : 0) : 0;
     dirty = true;
   }
@@ -78,63 +85,75 @@
   function start(id, seed, diff) {
     S.scenarioId = id; S.seed = seed != null ? seed : (Date.now() % 1000000);
     if (diff) S.difficulty = diff; else if (!S.difficulty) S.difficulty = 'normal';
-    S.tutorial = null;
+    S.tutorial = null; hideTut();
     S.tree = OC.scenarios.create(id, S.seed);
     TR.recompute(S.tree); OC.metrics.computeLight(S.tree);
     S.winterSnapshot = TR.clone(S.tree);
     S.finished = false; S.thumbs = {}; S.basketN = 0; S.phase = 'winter';
+    S.cam = { yaw: 0, zoom: 1, px: 0, py: 0 }; S.camAnim = null; S.camSaved = null; S.showHeight = false; defaultHints();
     try { S.album = JSON.parse(lsGet('oc.album') || '[]'); } catch (e) { S.album = []; }
     resetWinterState();
     save();
     if (location.hash === '#field') route(); else location.hash = '#field';
   }
-  function startTutorial() {
-    S.scenarioId = 'mature'; S.seed = 1; S.difficulty = 'normal'; S.finished = false; S.thumbs = {}; S.basketN = 0;
-    S.tree = OC.scenarios.create('mature', 1);
-    TR.recompute(S.tree); OC.metrics.computeLight(S.tree);
-    S.winterSnapshot = TR.clone(S.tree);
-    S.phase = 'winter';
-    // 找教學目標
-    var t = S.tree, dead = null, ws = null, outer = null;
-    t.branches.forEach(function (b) {
-      if (b.order < 2 || !b.parentId) return;
-      var par = t.branches.get(b.parentId);
-      if (!dead && b.health === 'dead' && b.length > 14 && par.order >= 1 && par.health !== 'dead') dead = b;
-      if (!ws && b.flags.indexOf('waterSprout') >= 0 && b.health !== 'dead' && par.order >= 1) ws = b;
-    });
-    t.branches.forEach(function (b) {
-      if (outer || b.order < 2 || b.health !== 'healthy' || b.length < 35 || b.leaf <= 0.5 || b.flags.indexOf('waterSprout') >= 0) return;
-      if (dead && (b.id === dead.id)) return;
-      if (ws && (b.id === ws.id || TR.collectSubtree(t, ws.id).indexOf(b.id) >= 0)) return;
-      if (b.children.length > 3) return;
-      outer = b;
-    });
-    S.tutorial = { step: 1, ids: { dead: dead && dead.id, ws: ws && ws.id, outer: outer && outer.id }, flash: 0 };
-    try { S.album = JSON.parse(lsGet('oc.album') || '[]'); } catch (e) { S.album = []; }
-    resetWinterState();
-    if (location.hash === '#field') route(); else location.hash = '#field';
+
+  // ---------- 攝影機（旋轉、縮放、平移） ----------
+  function zMin() { return S.showHeight ? 0.08 : ZMIN; }
+  function camTo(to, dur, done) {
+    var c = S.cam, t = { yaw: c.yaw, zoom: c.zoom, px: c.px, py: c.py }, k;
+    for (k in to) t[k] = to[k];
+    S.inertia = null;
+    if (!dur || reduce) { S.cam = t; S.camAnim = null; dirty = true; if (done) done(); return; }
+    S.camAnim = { from: { yaw: c.yaw, zoom: c.zoom, px: c.px, py: c.py }, to: t, t0: performance.now(), dur: dur * 1000, done: done }; dirty = true;
   }
-  var COACH = [null, '點兩下，把枯枝剪掉', '從基部剪，叫疏剪', '從中間剪，叫短截，切口下會冒新芽', '按「過一年」，看樹怎麼回應'];
-  function tutTarget() {
-    var T = S.tutorial; if (!T) return null;
-    var id = T.step === 1 ? T.ids.dead : (T.step === 2 ? T.ids.ws : (T.step === 3 ? T.ids.outer : null));
-    if (id == null || !S.tree.branches.has(id)) return null;
-    return { id: id, t: T.step === 2 ? 0.06 : (T.step === 3 ? 0.5 : 0.35) };
+  function stepCam(ts) {
+    var a = S.camAnim; if (!a) return;
+    var p = clamp((performance.now() - a.t0) / a.dur, 0, 1), e = ease(p);
+    ['yaw', 'zoom', 'px', 'py'].forEach(function (k) { S.cam[k] = a.from[k] + (a.to[k] - a.from[k]) * e; });
+    dirty = true;
+    if (p >= 1) { S.camAnim = null; if (a.done) a.done(); }
   }
-  function tutAdvance() {
-    var T = S.tutorial; if (!T) return;
-    T.step++;
-    // 目標不存在就跳到下一步
-    while (T.step <= 3 && !tutTarget()) T.step++;
-    T.flash = 0; computeGlow(); updateAll();
+  function stepInertia(dt) {
+    var v = S.inertia; if (!v) return;
+    S.cam.yaw += v.v * dt; v.v *= Math.pow(0.02, dt / 0.5); dirty = true;
+    if (Math.abs(v.v) < 2) S.inertia = null;
   }
-  function tutDone() { lsSet('oc.tutorialDone', '1'); }
-  function endTutorial(toHome) {
-    tutDone(); S.tutorial = null; S.tree = null; S.sv = null; S.pb = null; AU && AU.setMood('quiet');
-    UI.closeCard($('card-root'));
-    S.phase = 'home';
-    if (toHome) { if (location.hash === '#home') route(); else location.hash = '#home'; }
+  function clampPan() {
+    var W = window.innerWidth, H = window.innerHeight, z = S.cam.zoom, mx = 0.3 * W + Math.max(0, z - 1) * 0.5 * W, my = 0.3 * H + Math.max(0, z - 1) * 0.5 * H;
+    S.cam.px = clamp(S.cam.px, -mx, mx); S.cam.py = clamp(S.cam.py, -my, my);
   }
+  // 以畫面上的 (cx, cy) 為不動點縮放到 z2；z2 回到 1 以下時平移歸零
+  function zoomAt(z2, cx, cy, dur) {
+    var F = renderer.fit; if (!F) return;
+    var c = S.cam, z0 = c.zoom; z2 = clamp(z2, zMin(), ZMAX);
+    var fx = F.cx, fy = F.fy != null ? F.fy : F.gy;
+    if (cx == null) { cx = fx; cy = fy; }
+    var px = cx - fx - (cx - fx - c.px) * z2 / z0, py = cy - fy - (cy - fy - c.py) * z2 / z0;
+    if (z2 <= 1.001 && !S.showHeight) { px = 0; py = 0; }
+    camTo({ zoom: z2, px: px, py: py }, dur == null ? 0.18 : dur);
+    if (!dur && dur !== 0) { /* 動畫中不夾平移 */ }
+  }
+  function zBase() { return S.camAnim ? S.camAnim.to.zoom : S.cam.zoom; }
+  function yawNear(cur, target) { return target + 360 * Math.round((cur - target) / 360); }
+  // 轉到讓枝條正對觀看者（最短角度，0.5 秒）
+  function faceBranch(b, done) {
+    var mx = (b.p0.x + b.p1.x) / 2, my = (b.p0.y + b.p1.y) / 2, r = Math.sqrt(mx * mx + my * my);
+    var tgt = r < 12 ? S.cam.yaw : yawNear(S.cam.yaw, -90 - Math.atan2(my, mx) * 180 / Math.PI);
+    camTo({ yaw: tgt, px: 0, py: 0, zoom: Math.min(S.cam.zoom, 1.4) }, 0.5, done);
+  }
+  // 說明面板擋到被選的枝時，把樹平移開
+  function ensureVisible() {
+    if (!S.selected || !renderer) return;
+    var pt = renderer.pointAt(S.selected.id, S.selected.t <= OC.P.cut.thinMaxT.value ? 0.3 : S.selected.t); if (!pt) return;
+    var pn = $('info-panel'); if (pn.hidden) return;
+    var r = pn.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight, to = {};
+    if (W >= 900) {
+      var left = r.left - 110;
+      if (pt.x > left - 30 && pt.y > r.top - 30) { to.px = clamp(S.cam.px - (pt.x - (left - 70)), -0.5 * W, 0.5 * W); }
+    } else if (pt.y > r.top - 50) { to.py = clamp(S.cam.py - (pt.y - (r.top - 80)), -0.5 * H, 0.5 * H); }
+    if (to.px != null || to.py != null) camTo(to, 0.3);
+  }
+  function resetPanIfIdle() { if (S.cam.zoom <= 1.02 && !S.showHeight && (S.cam.px || S.cam.py)) camTo({ px: 0, py: 0 }, 0.3); }
 
   // ---------- 修剪 ----------
   function leafLoss() {
@@ -143,62 +162,53 @@
     return t.winterLeaf0 > 0 ? r / t.winterLeaf0 : 0;
   }
   function previewLoss() {
-    if (!S.selected || !S.tree) return 0;
-    var t = S.tree, b = t.branches.get(S.selected.id); if (!b || t.winterLeaf0 <= 0) return 0;
-    var thin = S.selected.t <= OC.P.cut.thinMaxT.value, sum = 0;
-    function liveLeaf(id) { var x = t.branches.get(id); return x && x.health !== 'dead' ? x.leaf : 0; }
-    if (thin) TR.collectSubtree(t, b.id).forEach(function (id) { sum += liveLeaf(id); });
-    else {
-      b.children.forEach(function (cid) { var c = t.branches.get(cid); if (c && c.t > S.selected.t) TR.collectSubtree(t, cid).forEach(function (id) { sum += liveLeaf(id); }); });
-      if (b.health !== 'dead') sum += b.leaf * (1 - S.selected.t);
-    }
-    return sum / t.winterLeaf0;
+    if (!S.selected || !S.tree || !S.tree.branches.has(S.selected.id)) return 0;
+    return UI.cutStats(S.tree, S.selected.id, S.selected.t).loss;
   }
+  function refreshPred() { try { S.pred = S.tree && S.tree.season === 'winter' ? OC.metrics.predictView(S.tree) : S.pred; } catch (e) { S.pred = null; } }
   function computeGlow() {
     var set = new Set();
-    if (S.tutorial) { var tg = tutTarget(); if (tg && S.phase === 'winter') set.add(tg.id); }
-    else if (S.tree && S.phase === 'winter') {
-      if (S.difficulty === 'easy') UI.hintCandidates(S.tree).forEach(function (id) { set.add(id); });
-      else if (S.difficulty === 'normal') UI.hintCandidates(S.tree).forEach(function (id) { var b = S.tree.branches.get(id); if (b && (b.flags.indexOf('dead') >= 0 || b.flags.indexOf('waterSprout') >= 0)) set.add(id); });
-    }
+    S.cands = S.tree && S.phase === 'winter' ? UI.actCandidates(S.tree) : [];
+    if (S.tree && S.phase === 'winter' && S.hintsOn && S.difficulty !== 'hard') S.cands.forEach(function (id) { set.add(id); });
     S.glow = set;
   }
   function afterChange() {
     var t = S.tree;
     TR.recompute(t); OC.metrics.computeLight(t);
     if (S.selected && !t.branches.has(S.selected.id)) S.selected = null;
-    computeGlow(); updateAll(); save();
+    refreshPred(); computeGlow(); updateAll(); save();
   }
   function selectedPoint() {
     if (!S.selected) return null;
     var thin = S.selected.t <= OC.P.cut.thinMaxT.value;
     return renderer.pointAt(S.selected.id, thin ? 0.02 : S.selected.t);
   }
+  function floatText(x, y, html) {
+    var el = document.createElement('div'); el.className = 'cut-float'; el.innerHTML = html;
+    el.style.left = Math.round(x) + 'px'; el.style.top = Math.round(y) + 'px';
+    $('screen-field').appendChild(el); setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 1000);
+  }
   function doCut(id, tt) {
     if (S.phase !== 'winter') return;
+    var b0 = S.tree.branches.get(id), j = b0 ? UI.judge(S.tree, b0) : null;
+    var fruity = !!(b0 && (b0.buds > 0 || b0.flags.indexOf('fruiting') >= 0));
     var sp = (S.selected && S.selected.id === id) ? selectedPoint() : null;
-    var thinNow = tt <= OC.P.cut.thinMaxT.value;
-    var T = S.tutorial, tg = T ? tutTarget() : null;
+    if (!sp && b0) sp = renderer.pointAt(id, tt <= OC.P.cut.thinMaxT.value ? 0.05 : tt);
     var r = TR.cut(S.tree, id, tt);
     if (!r.ok) { S.msg = r.reason; toast(r.reason); updateAll(); return; }
     var partial = r.mode === 'head' ? { id: id, t: tt } : null;
     var deb = renderer.spawnDebris(r.removedIds, partial, lastTs);
     if (sp) renderer.snip(sp.x, sp.y, sp.ang + Math.PI / 2, lastTs); else renderer.shake(lastTs);
+    if (sp && j) {
+      var name = r.mode === 'thin' ? '疏剪' : (j.advice === 'pullback' ? '回縮' : '短截');
+      var tag = j.verdict === 'act' ? ' <span class="cf-ok">✓</span>' : (j.verdict === 'keep' && fruity ? ' <span class="cf-warn">（帶走花芽）</span>' : '');
+      floatText(sp.x, sp.y - 14, name + tag);
+    }
     debrisStack.push({ n: S.tree.log.length, deb: deb });
     AU && AU.snip(); setTimeout(function () { AU && AU.thud(); }, 380);
-    S.selected = null; S.msg = ''; hideBubble();
-    // 教學判定
-    var ok = false;
-    if (T && tg && tg.id === id) {
-      if (T.step === 1) ok = true;
-      else if (T.step === 2) { if (r.mode === 'thin') ok = true; else { TR.undo(S.tree); toast('靠近最底部點，才是疏剪'); } }
-      else if (T.step === 3) { if (r.mode === 'head') ok = true; else { TR.undo(S.tree); toast('點在枝的中間，才是短截'); } }
-    }
+    S.selected = null; S.msg = '';
     afterChange();
-    if (ok) {
-      T.flash = 1; updateCoach(); var step = T.step;
-      setTimeout(function () { if (S.tutorial && S.tutorial.step === step) tutAdvance(); }, 800);
-    }
+    resetPanIfIdle();
   }
   function doUndo() {
     if (S.phase !== 'winter' || !S.tree.log.length) return;
@@ -214,19 +224,96 @@
     afterChange();
   }
   function toast(msg) {
-    var t = $('coach-text');
     var el = document.getElementById('toast');
     if (!el) { el = document.createElement('div'); el.id = 'toast'; el.className = 'toast'; el.setAttribute('role', 'status'); $('app').appendChild(el); }
     el.textContent = msg; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { el.hidden = true; }, 1800);
   }
 
+  // ---------- 點選與說明面板 ----------
+  function selectBranch(id, t, noView) {
+    S.selected = { id: id, t: t }; S.msg = '';
+    updateAll();
+    if (!noView) ensureVisible();
+  }
+  function panelHandlers() {
+    var thinMax = function () { return OC.P.cut.thinMaxT.value; };
+    return {
+      close: function () { S.selected = null; updateAll(); resetPanIfIdle(); },
+      cut: function () { if (S.selected) doCut(S.selected.id, S.selected.t <= thinMax() ? 0.05 : S.selected.t); },
+      parent: function () {
+        var b = S.tree.branches.get(S.selected.id); if (!b || b.parentId == null) return;
+        selectBranch(b.parentId, 0.05);
+      },
+      mid: function () { if (S.selected) { S.selected.t = 0.5; updateAll(); } },
+      hint: function () {
+        var b = S.tree.branches.get(S.selected.id), j = UI.judge(S.tree, b);
+        S.selected.t = j.advice === 'pullback' ? UI.pullbackT(S.tree, b) : 0.05; updateAll();
+      },
+      moreToggled: function (open) { S.ipOpen = open; }
+    };
+  }
+  var PH = null;
+  function updatePanel() {
+    var el = $('info-panel'), app = $('app');
+    var show = S.selected && S.phase === 'winter' && S.screen === 'field' && S.tree && S.tree.branches.has(S.selected.id);
+    if (!show) { el.hidden = true; app.classList.remove('has-panel'); app.style.removeProperty('--drawer-h'); return; }
+    var b = S.tree.branches.get(S.selected.id);
+    var d = UI.describeBranch(S.tree, b, S.selected, leafLoss());
+    if (!PH) PH = panelHandlers();
+    UI.renderInfo(el, d, PH, S.ipOpen);
+    el.hidden = false; app.classList.add('has-panel');
+    app.style.setProperty('--drawer-h', el.offsetHeight + 'px');
+  }
+  function nextBranch() {
+    if (S.phase !== 'winter' || !S.tree) return;
+    var c = UI.actCandidates(S.tree), pick = null, i;
+    for (i = 0; i < c.length; i++) if (!S.visited.has(c[i])) { pick = c[i]; break; }
+    if (pick == null) {
+      if (!c.length) { toast('現在沒有明顯該處理的枝'); return; }
+      S.visited = new Set(); toast('該處理的枝都看過了'); return;
+    }
+    S.visited.add(pick);
+    var b = S.tree.branches.get(pick), j = UI.judge(S.tree, b);
+    selectBranch(pick, j.advice === 'pullback' ? UI.pullbackT(S.tree, b) : 0.05, true);
+    faceBranch(b, ensureVisible);
+  }
+
+  // ---------- 量高度 ----------
+  function setHeight(on) {
+    if (S.phase !== 'winter') { toast('冬天才能量'); return; }
+    if (on === S.showHeight) return;
+    S.showHeight = on;
+    if (on) {
+      S.camSaved = { zoom: S.cam.zoom, px: S.cam.px, py: S.cam.py };
+      // 只拉遠到「樹高的 1.3 倍、且至少看得到 200 公分」為止（上限 320），矮樹不會縮到看不見；更高的線在畫面頂端以箭頭標示
+      var th = 0; S.tree.branches.forEach(function (b) { if (b.health !== 'dead' && b.p1.z > th) th = b.p1.z; });
+      var fitZ = clamp(Math.max(220, th * 1.3), 220, 320);
+      var need = renderer.heightZoom(fitZ, window.innerWidth < 760 ? 120 : 96);
+      camTo({ zoom: clamp(Math.min(S.cam.zoom, need), 0.08, ZMAX), px: 0, py: 0 }, 0.4);
+    } else if (S.camSaved) { var sv = S.camSaved; S.camSaved = null; camTo(sv, 0.4); }
+    updateAll();
+  }
+
   // ---------- 畫面更新 ----------
+  function coachFor() {
+    var lines = (rules.coachLines && rules.coachLines.lines) || [], ll = leafLoss(), lab = S.pred ? S.pred.label : '', sc = S.scenarioId, id = 'default';
+    if (ll > 0.25) id = 'tooMuch';
+    else if (S.tree.log.length && lab === '剛好') id = 'goodDensity';
+    else if (sc === 'old') id = 'old';
+    else if (sc === 'young') id = 'young';
+    else if ((sc === 'mature' || sc === 'early') && (lab === '偏密' || lab === '過密')) id = 'dense';
+    var ln = lines.filter(function (x) { return x.id === id; })[0];
+    return ln ? ln.text : '';
+  }
   function updateCoach() {
-    var T = S.tutorial, c = $('coach');
-    if (!T || S.phase !== 'winter' || S.screen !== 'field') { c.hidden = true; $('finger').hidden = true; return; }
+    var c = $('coach');
+    if (S.tutorial || S.showHeight || S.phase !== 'winter' || S.screen !== 'field' || !S.pred || !S.tree) { c.hidden = true; return; }
+    $('coach-main').textContent = coachFor();
+    var sp = S.pred.waterSprouts, lv = sp <= 1 ? 'low' : (sp <= 4 ? 'mid' : 'high'), word = rules.coachLines.sprouts[lv];
+    var pills = $('coach-pills'); UI.clear(pills);
+    pills.appendChild(UI.h('span', {}, ['春天冒強枝 ', UI.h('b', { text: word })]));
+    pills.appendChild(UI.h('span', {}, ['夏天 ', UI.h('b', { text: S.pred.label })]));
     c.hidden = false;
-    $('coach-text').textContent = (T.flash ? '✓ ' : '') + (T.step <= 4 ? COACH[Math.min(T.step, 4)] : '');
-    if (T.flash) $('coach-text').textContent = '✓ 做得好';
   }
   function updateAll() {
     var t = S.tree; if (!t) return;
@@ -235,17 +322,25 @@
     $('hud-year').textContent = '第 ' + yr + ' 年 · ' + hudSeason;
     var dots = $('hud-dots'); UI.clear(dots);
     for (var i = 1; i <= 5; i++) dots.appendChild(UI.h('i', { class: i < t.year ? 'done' : (i === t.year && !S.finished ? 'cur' : '') }));
-    var ll = leafLoss(), pv = previewLoss();
-    UI.updateRing(ll, pv, S.difficulty === 'hard');
-    var fab = $('cut-fab');
-    fab.hidden = !(S.selected && S.phase === 'winter');
+    if (S.phase === 'winter') {
+      if (!S.pred) refreshPred();
+      S.cands = UI.actCandidates(t);
+      var ll = leafLoss(), pv = previewLoss(), pr = S.pred || { density: 0.9, label: '剛好', nextBuds: null };
+      UI.updateStateBar({ loss: ll, preview: pv, density: pr.density, label: pr.label, buds: pr.nextBuds, hard: S.difficulty === 'hard' });
+    }
     $('btn-undo').disabled = !t.log.length || S.phase !== 'winter';
     var adv = $('btn-advance');
-    adv.disabled = S.phase !== 'winter' || (!!S.tutorial && S.tutorial.step < 4);
-    adv.classList.toggle('nudge', !!S.tutorial && S.tutorial.step === 4);
+    adv.disabled = S.phase !== 'winter';
+    adv.classList.toggle('nudge', !!S.tutorial && S.tutorial.step === 9);
+    var hard = S.difficulty === 'hard';
+    $('btn-hints').hidden = hard; $('btn-next').hidden = hard || S.phase !== 'winter';
+    $('btn-hints').setAttribute('aria-pressed', String(S.hintsOn));
+    $('hint-n').textContent = String(S.cands.length);
     $('btn-height').setAttribute('aria-pressed', String(S.showHeight));
+    $('btn-height').setAttribute('aria-disabled', String(S.phase !== 'winter'));
     $('btn-light').setAttribute('aria-pressed', String(S.overlay === 'light'));
-    updateCoach();
+    updatePanel(); updateCoach();
+    tutCheck();
     dirty = true;
   }
   function updateSoundBtn() {
@@ -259,28 +354,33 @@
     $('app').setAttribute('data-phase', scr === 'field' ? ph : scr);
     f.hidden = !(scr === 'field' && (ph === 'winter' || ph === 'playback'));
     var win = ph === 'winter', pb = ph === 'playback';
-    $('ring').hidden = !win; $('ring-note').hidden = true; $('hud-bar').hidden = !win; $('hud-br').hidden = !win;
+    $('statebar').hidden = !win; $('hud-bar').hidden = !win; $('hud-br').hidden = !(win || pb);
+    $('btn-light').hidden = pb;
     $('timeline').hidden = !pb; $('counters').hidden = !pb; $('speed').hidden = !pb;
-    if (!win) { $('cut-fab').hidden = true; $('bubble').hidden = true; $('coach').hidden = true; $('finger').hidden = true; }
+    if (!win) { $('info-panel').hidden = true; $('coach').hidden = true; $('btn-next').hidden = true; $('app').classList.remove('has-panel'); }
     if (!pb) $('moment').hidden = true;
-    $('topright').hidden = !(scr === 'home' || (scr === 'field' && (win || pb)) || scr === 'review');
+    var inGame = scr === 'field' || scr === 'review';
+    $('topright').hidden = !(scr === 'home' || inGame);
+    $('btn-exit').hidden = !inGame;
+    $('exit-txt').textContent = S.tutorial ? '結束練習' : '離開';
+    $('btn-exit').setAttribute('aria-label', S.tutorial ? '結束練習' : '離開');
     $('card-root').hidden = !(scr === 'field' && (ph === 'card' || ph === 'final')) || !$('card-root').firstChild;
+    layoutTut();
   }
 
   // ---------- 繪圖狀態 ----------
   function renderState(ts) {
-    var tut = S.tutorial;
     return {
-      view: S.view, overlay: S.overlay, selectedId: S.selected && S.phase === 'winter' ? S.selected.id : null, hoverId: S.phase === 'winter' && S.screen === 'field' ? S.hover : null,
+      view: 'side', overlay: S.overlay, selectedId: S.selected && S.phase === 'winter' ? S.selected.id : null, hoverId: S.phase === 'winter' && S.screen === 'field' ? S.hover : null,
       cutPreview: S.selected && S.phase === 'winter' ? { id: S.selected.id, t: S.selected.t } : null, glowIds: S.screen === 'field' ? S.glow : null,
       seasonVisual: S.sv, time: ts || 0, showHeight: S.showHeight && S.phase === 'winter', basket: S.basketN, moment: S.pb && S.pb.moment ? S.pb.moment.ref : null,
-      hideIds: S.hideIds, trunc: S.trunc, veil: S.veil, dim: S.phase === 'final' ? 0.18 : 0, scaleLeft: false, sp: 0
+      hideIds: S.hideIds, trunc: S.trunc, veil: S.veil, dim: S.phase === 'final' ? 0.18 : 0, scaleLeft: false, sp: 0, camera: S.cam
     };
   }
   function drawNow(ts) {
     if (!renderer) return;
     var tree, st = renderState(ts);
-    if (S.screen === 'home') { tree = S.demo; st.glowIds = null; st.selectedId = null; st.cutPreview = null; st.hoverId = null; st.moment = null; st.basket = 6; st.noScale = true; }
+    if (S.screen === 'home') { tree = S.demo; st.glowIds = null; st.selectedId = null; st.cutPreview = null; st.hoverId = null; st.moment = null; st.basket = 6; st.noScale = true; st.camera = null; }
     else if (S.screen === 'field' && S.tree) { tree = S.sv && S.sv.tree ? S.sv.tree : S.tree; }
     else return;
     if (!tree) return;
@@ -288,8 +388,6 @@
   }
 
   // ---------- 季節播放 ----------
-  function ease(x) { return x * x * (3 - 2 * x); }
-  function clamp(x, a, b) { return x < a ? a : (x > b ? b : x); }
   function pickMoments(rec, stages, prevRecs) {
     var list = [], y = rec.year;
     if (rec.waterSprouts > 0) {
@@ -322,9 +420,10 @@
   function advance() {
     if (S.phase !== 'winter' || !S.tree) return;
     if (S.finished) { showFinal(); return; }
-    if (S.tutorial && S.tutorial.step < 4) return;
+    if (S.tutorial && S.tutorial.step < 9) return;
     var t = S.tree;
-    S.selected = null; hideBubble(); S.msg = '';
+    if (S.showHeight) setHeight(false);
+    S.selected = null; S.msg = ''; S.paused = false;
     var prevRecs = t.history.slice();
     var base = { buds: 0, height: Math.round(TR.height(t)) };
     t.branches.forEach(function (b) { base.buds += b.buds; });
@@ -337,7 +436,7 @@
     hv.fruitsOnTree = old.concat(autumn.fruitsOnTree);
     var ids = stages[0].ids;
     S.pb = { rec: rec, stages: stages, htree: hv, ids: ids, p: 0, prevRecs: prevRecs, base: base, moments: S.tutorial ? [] : pickMoments(rec, stages, prevRecs), mi: 0, pause: 0, moment: null, elapsed: 0, speed: S.tutorial ? 'fast' : S.speed, lastNode: -1, cnt: { fruit: 0, flower: 0 }, autumnTree: autumn };
-    S.phase = 'playback'; S.sv = null; S.veil = 0; lastLanded = 0; S.glow = new Set();
+    S.phase = 'playback'; S.sv = null; S.veil = 0; lastLanded = 0; S.glow = new Set(); hideTut();
     AU && AU.setMood('play');
     document.querySelectorAll('#speed [data-sp]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-sp') === S.pb.speed)); });
     $('cnt-fruit').querySelector('b').textContent = '0'; $('cnt-flower').querySelector('b').textContent = '0';
@@ -373,7 +472,7 @@
   }
   function bump(el) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
   function stepPlayback(dt) {
-    var pb = S.pb; if (!pb) return;
+    var pb = S.pb; if (!pb || S.paused) return;
     if (reduce) {
       pb.elapsed += dt;
       var per = pb.speed === 'fast' ? 0.7 : (pb.speed === 'slow' ? 2.2 : 1.3), idx = Math.min(3, Math.floor(pb.elapsed / per));
@@ -408,8 +507,10 @@
   function finishPlayback() {
     var pb = S.pb, rec = pb.rec;
     pb.p = 1; setPlaybackVisual(1); S.veil = 0;
+    var camKeep = S.cam; S.cam = { yaw: 0, zoom: 1, px: 0, py: 0 };
     drawNow(performance.now());
     S.thumbs[rec.year] = makeThumb();
+    S.cam = camKeep;
     S.basketN = Math.min(40, renderer.stats.landed || 0);
     S.sv = null; S.pb = null; lastSeasonSent = -1;
     AU && (AU.setSeason(0), AU.setMood('quiet'));
@@ -417,8 +518,7 @@
     if (S.tree.year > 5) S.finished = true;
     S.winterSnapshot = TR.clone(S.tree);
     if (!S.tutorial) { saveAlbum(rec); save(); }
-    computeGlow(); renderer.fitTo(S.tree, S.view === 'top');
-    S.phase = S.finished && !S.tutorial ? 'card' : 'card';
+    S.phase = 'card'; renderer.fitTo(S.tree, false); refreshPred();
     showYearCard(rec, pb);
   }
   function saveAlbum(rec) {
@@ -436,14 +536,14 @@
     var isLast = S.finished && !S.tutorial;
     var d = {
       year: rec.year, harvest: Math.round(rec.harvest), badges: UI.buildBadges(S.tree, rec, prevRec, pb.base), note: texts.length ? UI.firstSentence(texts[0].text, 30) : '',
-      metrics: rec.metrics, prevMetrics: prevM, tutorial: !!S.tutorial, nextLabel: S.tutorial ? '接下來自己來！' : (isLast ? '看五年結算' : '下一個冬天')
+      metrics: rec.metrics, prevMetrics: prevM, tutorial: !!S.tutorial, nextLabel: S.tutorial ? '下一步' : (isLast ? '看五年結算' : '下一個冬天')
     };
     S.phase = 'card'; applyPhase();
     UI.yearCard($('card-root'), d, {
       next: function () {
-        if (S.tutorial) { endTutorial(true); return; }
+        if (S.tutorial) { UI.closeCard($('card-root')); S.phase = 'winter'; computeGlow(); applyPhase(); updateAll(); tutGo(10); return; }
         UI.closeCard($('card-root'));
-        if (isLast) { showFinal(); } else { S.phase = 'winter'; applyPhase(); updateAll(); }
+        if (isLast) { showFinal(); } else { S.phase = 'winter'; computeGlow(); applyPhase(); updateAll(); }
       },
       retry: function () {
         // 重剪這個冬天：回到這一年冬天剛開始的樹
@@ -502,90 +602,274 @@
     });
   }
 
-  // ---------- 泡泡與互動 ----------
-  var bubbleTimer = 0, hoverTimer = 0;
-  function showBubble(id, x, y) {
-    if (!S.tree || !S.tree.branches.has(id) || S.phase !== 'winter') return;
-    var b = S.tree.branches.get(id), el = $('bubble');
-    UI.fillBubble(el, UI.branchInfo(S.tree, b)); el.hidden = false; S.bubbleId = id;
-    var w = el.offsetWidth, Wd = window.innerWidth;
-    el.style.left = clamp(x - w / 2, 8, Wd - w - 8) + 'px'; el.style.top = Math.max(72, y - el.offsetHeight - 18) + 'px';
+  // ---------- 離開 ----------
+  function closeLeave() { var r = $('leave-root'); UI.clear(r); r.hidden = true; if (S.pb) S.paused = false; }
+  function abortPlayback() {
+    S.pb = null; S.sv = null; S.veil = 0; S.paused = false; lastSeasonSent = -1;
+    if (renderer) renderer.clearFx();
+    AU && (AU.setSeason(0), AU.setMood('quiet'));
   }
-  function hideBubble() { clearTimeout(bubbleTimer); clearTimeout(hoverTimer); S.bubbleId = null; var el = document.getElementById('bubble'); if (el) el.hidden = true; }
+  function doLeave() {
+    closeLeave();
+    if (S.pb) abortPlayback();
+    S.selected = null;
+    save();
+    S.phase = 'home'; S.leaving = true;
+    if (location.hash === '#home') route(); else location.hash = '#home';
+  }
+  function requestLeave() {
+    if (S.tutorial) { endTutorial(true); return; }
+    if (S.screen !== 'field' && S.screen !== 'review') return;
+    if (!$('leave-root').hidden) return;
+    if (S.pb) S.paused = true;
+    UI.leaveDialog($('leave-root'), { save: doLeave, stay: closeLeave });
+  }
 
-  function bindCanvas() {
-    var cv = $('stage'), down = null;
-    function pos(e) { var r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
-    cv.addEventListener('pointerdown', function (e) {
-      if (S.screen !== 'field' || S.phase !== 'winter') return;
-      down = { x: e.clientX, y: e.clientY, type: e.pointerType, long: false };
-      if (e.pointerType === 'touch' || e.pointerType === 'pen') {
-        var p = pos(e);
-        clearTimeout(bubbleTimer);
-        bubbleTimer = setTimeout(function () {
-          if (!down) return;
-          var hit = renderer.hitTest(p.x, p.y, true);
-          if (hit) { down.long = true; showBubble(hit.id, hit.x, hit.y); }
-        }, 450);
+  // ---------- 焦點式教學 ----------
+  var TUT = [null,
+    { text: '冬天剪枝，看一年後樹怎麼回應。這棵是練習用的樹，不會留下紀錄。', kind: 'info', center: true },
+    { text: '**左右拖曳**可以轉動樹，從不同方向看。', kind: 'action', target: 'tree', pref: ['right', 'left', 'below', 'above'], swipe: true },
+    { text: '按這裡，**該處理的枝**會發黃光。', kind: 'action', target: '#btn-hints', pref: ['above'] },
+    { text: '**點一下**發光的枝，看看它是什麼枝。', kind: 'action', target: 'branch', pref: ['below', 'above', 'right', 'left'] },
+    { text: '這裡告訴你**枝條類型**和**建議剪法**。', kind: 'info', target: '#info-panel', pref: ['left', 'above', 'below'] },
+    { text: '按 **剪**。也可以在枝上再點一下。', kind: 'action', target: '#ip-cut', pref: ['left', 'above'] },
+    { text: '剪了以後，**夏天密度**會下降、**剪掉的葉**會增加。剪掉的葉超過 25% 要小心。', kind: 'info', target: '#statebar', pref: ['below'] },
+    { text: '不知道剪哪裡？按 **下一根**，再剪 1–2 根。', kind: 'action', target: 'next', pref: ['above', 'right'] },
+    { text: '剪好了就按 **過一年**。', kind: 'action', target: '#btn-advance', pref: ['above', 'left'] },
+    { text: '練習結束！回到開場選一棵樹開始吧。', kind: 'end', center: true }
+  ];
+  function startTutorial() {
+    closeLeave(); closeMenu();
+    S.scenarioId = 'mature'; S.seed = 1; S.difficulty = 'normal'; S.finished = false; S.thumbs = {}; S.basketN = 0;
+    S.tree = OC.scenarios.create('mature', 1);
+    TR.recompute(S.tree); OC.metrics.computeLight(S.tree);
+    S.winterSnapshot = TR.clone(S.tree);
+    S.phase = 'winter'; S.pb = null; S.sv = null; S.paused = false;
+    S.cam = { yaw: 0, zoom: 1, px: 0, py: 0 }; S.camAnim = null; S.camSaved = null; S.showHeight = false; S.hintsOn = false; S.overlay = 'none';
+    S.tutorial = { step: 1, target: null, advancing: false, logAt: 0, cuts0: 0, tapKey: '' };
+    try { S.album = JSON.parse(lsGet('oc.album') || '[]'); } catch (e) { S.album = []; }
+    resetWinterState();
+    if (location.hash === '#field') route(); else location.hash = '#field';
+  }
+  function tutDoneFlag() { lsSet('oc.tutorialDone', '1'); }
+  function endTutorial(toHome) {
+    tutDoneFlag(); S.tutorial = null; S.tree = null; S.sv = null; S.pb = null; S.selected = null; AU && AU.setMood('quiet');
+    hideTut(); UI.closeCard($('card-root')); closeLeave();
+    S.phase = 'home'; S.leaving = true;
+    if (toHome) { if (location.hash === '#home') route(); else location.hash = '#home'; }
+  }
+  function hideTut() { var t = $('tut'); if (t) t.hidden = true; }
+  function tutGo(n) {
+    var T = S.tutorial; if (!T) return;
+    T.step = n; T.advancing = false;
+    var hl = $('tut-hole'); hl.classList.add('moving'); clearTimeout(tutGo.t); tutGo.t = setTimeout(function () { hl.classList.remove('moving'); }, 360);
+    if (n === 4) {
+      // 挑最容易看見的候選枝：受光多（在外圍）、夠長、徒長枝優先，避免目標藏在葉叢裡
+      var c = UI.actCandidates(S.tree), id = null, best = -1;
+      c.forEach(function (cid) {
+        var b = S.tree.branches.get(cid); if (!b) return;
+        var r = Math.sqrt(b.p1.x * b.p1.x + b.p1.y * b.p1.y);
+        var sc = (b.light || 0) * 2 + Math.min(b.length, 80) / 60 + r / 120 + (b.flags.indexOf('waterSprout') >= 0 ? 0.6 : 0);
+        if (sc > best) { best = sc; id = cid; }
+      });
+      if (id == null) S.tree.branches.forEach(function (b) { if (id == null && b.order >= 2 && b.leaf > 0.5 && b.health !== 'dead') id = b.id; });
+      T.target = id;
+      if (id != null) faceBranch(S.tree.branches.get(id));
+    }
+    if (n === 6) T.logAt = S.tree.log.length;
+    if (n === 8) T.cuts0 = S.tree.log.length;
+    updateAll(); layoutTut();
+  }
+  function tutAfter() { var T = S.tutorial; if (!T || T.advancing) return; T.advancing = true; var s = T.step; setTimeout(function () { if (S.tutorial && S.tutorial.step === s) tutGo(s + 1); }, 450); }
+  function tutCheck() {
+    var T = S.tutorial; if (!T || S.phase !== 'winter' || T.advancing) return;
+    var st = T.step;
+    if (st === 2 && Math.abs(S.cam.yaw) > 30) tutAfter();
+    else if (st === 3 && S.hintsOn) tutAfter();
+    else if (st === 4 && S.selected && S.selected.id === T.target) tutAfter();
+    else if (st === 6 && S.tree.log.length > T.logAt) tutAfter();
+    else if (st === 8 && S.tree.log.length >= T.cuts0 + 1) tutAfter();
+  }
+  function tutHtml(t) { return t.split('**').map(function (x, i) { return i % 2 ? '<b>' + x + '</b>' : x.replace(/&/g, '&amp;').replace(/</g, '&lt;'); }).join(''); }
+  function rectOf(target) {
+    var W = window.innerWidth, H = window.innerHeight, T = S.tutorial, r, el;
+    if (!target) return null;
+    if (target === 'tree') {
+      var b0 = renderer.project({ x: 0, y: 0, z: 0 }), F = renderer.fit; if (!b0 || !F) return null;
+      var tp = renderer.project({ x: 0, y: 0, z: F.hMax }), w = Math.min(W * 0.84, 520);
+      var l = clamp(b0.x - w / 2, 8, W - w - 8), t = clamp(tp.y - 24, 90, H * 0.4), bt = Math.min(H - 90, b0.y + 20);
+      return { l: l, t: t, w: w, h: Math.max(120, bt - t), round: 24 };
+    }
+    if (target === 'branch') {
+      var pt = T.target != null ? renderer.pointAt(T.target, 0.5) : null; if (!pt) return null;
+      return { l: pt.x - 50, t: pt.y - 50, w: 100, h: 100, round: 50 };
+    }
+    if (target === 'next') target = '#btn-next';
+    el = document.querySelector(target); if (!el || el.hidden) return null;
+    r = el.getBoundingClientRect(); if (r.width < 2) return null;
+    return { l: r.left - 6, t: r.top - 6, w: r.width + 12, h: r.height + 12, round: Math.min(26, Math.min(r.width, r.height) / 2 + 6) };
+  }
+  function placeCard(card, r, pref, center) {
+    var W = window.innerWidth, H = window.innerHeight, cw = card.offsetWidth, ch = card.offsetHeight, M = 12, i, c;
+    card.classList.toggle('center', !!center);
+    if (center || !r) return;
+    var cx = r.l + r.w / 2, cy = r.t + r.h / 2, TOPMIN = W < 900 ? 150 : 96;
+    var cand = {
+      below: { x: clamp(cx - cw / 2, M, W - cw - M), y: r.t + r.h + 16 },
+      above: { x: clamp(cx - cw / 2, M, W - cw - M), y: r.t - ch - 16 },
+      right: { x: r.l + r.w + 16, y: clamp(cy - ch / 2, TOPMIN, H - ch - M) },
+      left: { x: r.l - cw - 16, y: clamp(cy - ch / 2, TOPMIN, H - ch - M) }
+    };
+    for (i = 0; i < pref.length; i++) {
+      c = cand[pref[i]];
+      if (c.x >= M && c.x + cw <= W - M && c.y >= (pref[i] === 'above' ? TOPMIN - 40 : M) && c.y + ch <= H - M) { card.style.left = Math.round(c.x) + 'px'; card.style.top = Math.round(c.y) + 'px'; return; }
+    }
+    c = cand[pref[0]]; card.style.left = Math.round(clamp(c.x, M, W - cw - M)) + 'px'; card.style.top = Math.round(clamp(c.y, M, H - ch - M)) + 'px';
+  }
+  function layoutTut() {
+    var root = $('tut'); if (!root) return;
+    var T = S.tutorial;
+    if (!T || S.screen !== 'field' || S.phase !== 'winter') { root.hidden = true; return; }
+    root.hidden = false;
+    var st = TUT[T.step], W = window.innerWidth, H = window.innerHeight, card = $('tut-card'), txt = st.text, target = st.target;
+    if (T.step === 8 && S.selected) { target = '#ip-cut'; txt = '按 **剪**。'; }
+    var key = T.step + '|' + txt;
+    if (card.getAttribute('data-k') !== key) { card.setAttribute('data-k', key); $('tut-text').innerHTML = tutHtml(txt); }
+    $('tut-n').textContent = T.step <= 9 ? T.step + ' / 9' : '';
+    var isInfo = st.kind === 'info' || st.kind === 'end';
+    $('tut-next').hidden = !isInfo; $('tut-next').textContent = st.kind === 'end' ? '回到開場' : '下一步';
+    $('tut-do').hidden = isInfo;
+    var r = rectOf(target), hole = $('tut-hole'), blk = $('tut-blk');
+    if (!blk.firstChild) for (var q = 0; q < 4; q++) blk.appendChild(document.createElement('div'));
+    var kids = blk.children;
+    function box(i, l, t, w, h) { var s = kids[i].style; s.left = l + 'px'; s.top = t + 'px'; s.width = Math.max(0, w) + 'px'; s.height = Math.max(0, h) + 'px'; }
+    if (!r) {
+      hole.className = 'tut-hole none'; hole.style.cssText = 'left:' + W / 2 + 'px;top:' + H / 2 + 'px;width:0;height:0';
+      box(0, 0, 0, W, H); box(1, 0, 0, 0, 0); box(2, 0, 0, 0, 0); box(3, 0, 0, 0, 0);
+    } else {
+      hole.className = 'tut-hole';
+      hole.style.cssText = 'left:' + r.l + 'px;top:' + r.t + 'px;width:' + r.w + 'px;height:' + r.h + 'px;border-radius:' + (r.round === 50 ? '50%' : r.round + 'px');
+      if (isInfo) { box(0, 0, 0, W, H); box(1, 0, 0, 0, 0); box(2, 0, 0, 0, 0); box(3, 0, 0, 0, 0); }
+      else {
+        box(0, 0, 0, W, r.t); box(1, 0, r.t + r.h, W, H - r.t - r.h); box(2, 0, r.t, r.l, r.h); box(3, r.l + r.w, r.t, W - r.l - r.w, r.h);
       }
+    }
+    var tap = $('tut-tap');
+    if (r && !isInfo) { tap.hidden = false; tap.style.transform = 'translate(' + Math.round(r.l + r.w / 2 - 22) + 'px,' + Math.round(r.t + r.h / 2 - 22) + 'px)'; tap.classList.toggle('swipe', !!st.swipe); }
+    else tap.hidden = true;
+    var pr = r;
+    if (target === '#ip-cut') { var pe = $('info-panel'); if (pe && !pe.hidden) { var pb2 = pe.getBoundingClientRect(); pr = { l: pb2.left, t: pb2.top, w: pb2.width, h: pb2.height }; } }
+    placeCard(card, pr, st.pref || ['below'], !!st.center || !r);
+  }
+
+  // ---------- 點選、拖曳旋轉、縮放 ----------
+  function bindCanvas() {
+    var cv = $('stage'), ptrs = new Map(), g = null;
+    function pos(e) { var r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+    function pdist(a, b) { return Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)); }
+    cv.addEventListener('pointerdown', function (e) {
+      if (S.screen !== 'field' || $('leave-root').hidden === false) return;
+      try { cv.setPointerCapture(e.pointerId); } catch (er) { }
+      ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (ptrs.size === 1) { g = { x0: e.clientX, y0: e.clientY, lx: e.clientX, ly: e.clientY, type: e.pointerType, drag: false, pinch: false, vs: [] }; S.inertia = null; }
+      else if (ptrs.size === 2 && g) { var a = Array.from(ptrs.values()); g.pinch = true; g.drag = true; g.d0 = pdist(a[0], a[1]) || 1; g.z0 = S.cam.zoom; }
     });
     cv.addEventListener('pointermove', function (e) {
-      if (S.screen !== 'field' || S.phase !== 'winter') return;
-      if (down && (Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y) > 8)) clearTimeout(bubbleTimer);
-      if (e.pointerType === 'touch') return;
-      var p = pos(e), hit = renderer.hitTest(p.x, p.y, false), id = hit ? hit.id : null;
-      if (id !== S.hover) {
-        S.hover = id; cv.style.cursor = id != null ? 'pointer' : 'default'; dirty = true;
-        clearTimeout(hoverTimer); if (S.bubbleId != null) hideBubble();
-        if (id != null) hoverTimer = setTimeout(function () { showBubble(id, hit.x, hit.y); }, 600);
+      if (S.screen !== 'field') return;
+      if (!ptrs.has(e.pointerId)) {
+        if (e.pointerType === 'touch' || S.phase !== 'winter') return;
+        var p0 = pos(e), hit0 = renderer.hitTest(p0.x, p0.y, false), id0 = hit0 ? hit0.id : null;
+        if (id0 !== S.hover) { S.hover = id0; cv.style.cursor = id0 != null ? 'pointer' : 'grab'; dirty = true; }
+        return;
+      }
+      ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (!g) return;
+      if (g.pinch && ptrs.size >= 2) {
+        var a = Array.from(ptrs.values()), d = pdist(a[0], a[1]), r = cv.getBoundingClientRect();
+        zoomAt(g.z0 * d / g.d0, (a[0].x + a[1].x) / 2 - r.left, (a[0].y + a[1].y) / 2 - r.top, 0); clampPan();
+        return;
+      }
+      if (g.pinch) return;
+      var dx = e.clientX - g.lx, dy = e.clientY - g.ly; g.lx = e.clientX; g.ly = e.clientY;
+      if (!g.drag && Math.sqrt((e.clientX - g.x0) * (e.clientX - g.x0) + (e.clientY - g.y0) * (e.clientY - g.y0)) > 6) { g.drag = true; S.camAnim = null; cv.style.cursor = 'grabbing'; }
+      if (g.drag) {
+        S.cam.yaw += dx * 0.4;
+        if (S.cam.zoom > 1.02) { S.cam.py += dy; clampPan(); }
+        var now = performance.now(); g.vs.push({ t: now, d: dx * 0.4 }); while (g.vs.length && now - g.vs[0].t > 90) g.vs.shift();
+        dirty = true;
       }
     });
-    cv.addEventListener('pointerleave', function () { if (S.hover != null) { S.hover = null; hideBubble(); dirty = true; } });
-    cv.addEventListener('pointerup', function (e) {
-      clearTimeout(bubbleTimer);
-      if (!down) return;
-      var moved = Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y), touch = down.type !== 'mouse', wasLong = down.long;
-      down = null;
-      if (wasLong) { setTimeout(hideBubble, 1600); return; }
-      if (moved > 8 || S.phase !== 'winter' || S.screen !== 'field') return;
-      hideBubble();
-      closeRingNote();
-      var p = pos(e), hit = renderer.hitTest(p.x, p.y, touch);
-      if (!hit) { if (S.selected) { S.selected = null; updateAll(); } return; }
+    function finish(e, cancel) {
+      if (!ptrs.has(e.pointerId)) return;
+      ptrs.delete(e.pointerId);
+      if (!g) return;
+      if (ptrs.size > 0) return;
+      var gg = g; g = null; cv.style.cursor = 'default';
+      if (gg.drag) {
+        if (!gg.pinch && !cancel && gg.vs.length > 1) {
+          var span = gg.vs[gg.vs.length - 1].t - gg.vs[0].t, sum = 0; gg.vs.forEach(function (x) { sum += x.d; });
+          var v = span > 5 ? sum / span * 1000 : 0;
+          if (Math.abs(v) > 40 && performance.now() - gg.vs[gg.vs.length - 1].t < 80 && !reduce) S.inertia = { v: clamp(v, -900, 900) };
+        }
+        return;
+      }
+      if (cancel || S.phase !== 'winter' || S.screen !== 'field') return;
+      var touch = gg.type !== 'mouse', p = pos(e), hit = renderer.hitTest(p.x, p.y, touch);
+      if (!hit) { if (S.selected) { S.selected = null; updateAll(); resetPanIfIdle(); } return; }
       var thinMax = OC.P.cut.thinMaxT.value;
+      // 第一次點：預設採用建議剪法（疏剪→基部、回縮→下方分叉處），其他枝照點的位置
+      var hb = S.tree.branches.get(hit.id), hj = hb ? UI.judge(S.tree, hb) : null, t0 = hit.t;
+      if (hj && hj.advice === 'thin') t0 = 0.05;
+      else if (hj && hj.advice === 'pullback') t0 = UI.pullbackT(S.tree, hb);
       if (S.selected && S.selected.id === hit.id) {
-        var a = S.selected.t <= thinMax, b = hit.t <= thinMax;
-        if ((a && b) || Math.abs(hit.t - S.selected.t) < 0.1) { doCut(hit.id, S.selected.t <= thinMax ? 0.05 : S.selected.t); return; }
+        // 同一根、點在剛才附近（28px 內）＝再點一下就剪；點在同一根的別處＝改選位置
+        var tp = S.selected.tap, near = tp && Math.abs(tp.x - p.x) < 28 && Math.abs(tp.y - p.y) < 28;
+        if (near) { doCut(hit.id, S.selected.t <= thinMax ? 0.05 : S.selected.t); return; }
+        S.selected.tap = { x: p.x, y: p.y };
+        if (!(hj && (hj.advice === 'thin' || hj.advice === 'pullback'))) { S.selected.t = hit.t; }
+        updateAll(); return;
       }
-      S.selected = { id: hit.id, t: hit.t }; S.msg = '';
-      updateAll();
-    });
-    cv.addEventListener('pointercancel', function () { down = null; clearTimeout(bubbleTimer); });
+      selectBranch(hit.id, t0);
+      if (S.selected) S.selected.tap = { x: p.x, y: p.y };
+    }
+    cv.addEventListener('pointerup', function (e) { finish(e, false); });
+    cv.addEventListener('pointercancel', function (e) { finish(e, true); });
+    cv.addEventListener('pointerleave', function (e) { if (S.hover != null && !ptrs.has(e.pointerId)) { S.hover = null; dirty = true; } });
+    cv.addEventListener('wheel', function (e) {
+      if (S.screen !== 'field') return;
+      e.preventDefault();
+      var r = cv.getBoundingClientRect();
+      zoomAt(S.cam.zoom * Math.exp(-e.deltaY * 0.0014), e.clientX - r.left, e.clientY - r.top, 0); clampPan();
+    }, { passive: false });
   }
-  function closeRingNote() { $('ring-note').hidden = true; }
 
+  // ---------- 選單 ----------
   function openMenu() {
     UI.renderMenu($('menu'), {
-      close: closeMenu, soundChanged: updateSoundBtn,
-      top: function () { S.view = S.view === 'top' ? 'side' : 'top'; closeMenu(); if (S.tree) renderer.fitTo(S.tree, S.view === 'top'); updateAll(); },
-      restart: function () { closeMenu(); S.phase = 'home'; if (location.hash === '#home') route(); else location.hash = '#home'; }
+      close: closeMenu, soundChanged: updateSoundBtn, inGame: S.screen === 'field' || S.screen === 'review',
+      home: function () { closeMenu(); requestLeave(); },
+      tutorial: function () { closeMenu(); if (S.pb) { abortPlayback(); save(); } startTutorial(); }
     });
     $('menu').hidden = false;
     var f = $('menu').querySelector('.icon-btn'); if (f) f.focus();
   }
-  function closeMenu() { $('menu').hidden = true; UI.clear($('menu')); }
+  function closeMenu() { var m = $('menu'); if (!m) return; m.hidden = true; UI.clear(m); }
 
   function bindUI() {
     $('btn-undo').addEventListener('click', doUndo);
     $('btn-advance').addEventListener('click', advance);
-    $('cut-fab').addEventListener('click', function () { if (S.selected) doCut(S.selected.id, S.selected.t <= OC.P.cut.thinMaxT.value ? 0.05 : S.selected.t); });
-    $('btn-height').addEventListener('click', function () { S.showHeight = !S.showHeight; updateAll(); });
+    $('btn-next').addEventListener('click', nextBranch);
+    $('btn-hints').addEventListener('click', function () { S.hintsOn = !S.hintsOn; computeGlow(); updateAll(); });
+    $('btn-height').addEventListener('click', function () { if (S.phase !== 'winter') { toast('冬天才能量'); return; } setHeight(!S.showHeight); });
     $('btn-light').addEventListener('click', function () { S.overlay = S.overlay === 'light' ? 'none' : 'light'; updateAll(); });
-    $('ring').addEventListener('click', function () { var n = $('ring-note'); n.hidden = !n.hidden; });
+    $('btn-zoom-in').addEventListener('click', function () { zoomAt(zBase() + 0.25, null, null, 0.18); });
+    $('btn-zoom-out').addEventListener('click', function () { zoomAt(zBase() - 0.25, null, null, 0.18); });
+    $('btn-exit').addEventListener('click', requestLeave);
+    $('statebar').addEventListener('click', function (e) { if (window.innerWidth < 900 && e.target.closest('.sb-cell')) $('statebar').classList.toggle('open'); });
     $('btn-menu').addEventListener('click', function () { if ($('menu').hidden) openMenu(); else closeMenu(); });
     $('btn-sound').addEventListener('click', function () { AU.cycle(); updateSoundBtn(); });
     $('menu').addEventListener('click', function (e) { if (e.target === $('menu') || (e.target.closest && e.target.closest('a.menu-row'))) closeMenu(); });
-    $('coach-skip').addEventListener('click', function () { endTutorial(true); });
+    $('tut-next').addEventListener('click', function () { var T = S.tutorial; if (!T) return; if (TUT[T.step].kind === 'end') endTutorial(true); else tutGo(T.step + 1); });
     document.querySelectorAll('#speed [data-sp]').forEach(function (b) {
       b.addEventListener('click', function () {
         if (!S.pb) return; S.pb.speed = b.getAttribute('data-sp'); S.speed = S.pb.speed;
@@ -594,9 +878,18 @@
     });
     $('btn-skip').addEventListener('click', function () { if (S.pb) finishPlayback(); });
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') { if (!$('menu').hidden) { closeMenu(); return; } if (S.selected) { S.selected = null; updateAll(); } }
-      if (S.screen !== 'field' || S.phase !== 'winter') return;
-      if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); doUndo(); }
+      if (e.key === 'Escape') {
+        if (!$('leave-root').hidden) { closeLeave(); return; }
+        if (!$('menu').hidden) { closeMenu(); return; }
+        if (S.selected && !S.tutorial) { S.selected = null; updateAll(); resetPanIfIdle(); }
+        return;
+      }
+      if (S.screen !== 'field') return;
+      var tag = (document.activeElement && document.activeElement.tagName) || '';
+      if (S.phase === 'winter' && (e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); doUndo(); return; }
+      if (tag !== 'INPUT' && !S.tutorial && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && $('menu').hidden && $('leave-root').hidden) {
+        e.preventDefault(); camTo({ yaw: S.cam.yaw + (e.key === 'ArrowLeft' ? -15 : 15) }, 0.15);
+      }
     });
     window.addEventListener('hashchange', route);
     window.addEventListener('resize', onResize);
@@ -605,7 +898,8 @@
   function layoutSafe() {
     var W = window.innerWidth, H = window.innerHeight, safe = { l: 0, r: 0, t: 0, b: 0 };
     if (S.screen === 'home') { if (W >= 760) safe.r = Math.min(W * 0.42, 470); else safe.b = Math.min(H * 0.56, 480); }
-    else if (W >= 900) safe.r = 70;
+    else if (W >= 900) { safe.r = 70; safe.t = 56; }
+    else safe.t = 92;
     return safe;
   }
   var lastSafeKey = '';
@@ -614,27 +908,39 @@
     if (key === lastSafeKey) return; lastSafeKey = key;
     renderer.resize(); renderer.setSafe(sf);
     var t = S.screen === 'home' ? S.demo : S.tree;
-    if (t) renderer.fitTo(t, S.view === 'top');
+    if (t) renderer.fitTo(t, false);
     setTimeout(function () { renderer.warm(); }, 30);
     dirty = true;
   }
-  function onResize() { lastSafeKey = ''; applyLayout(); }
+  function onResize() { lastSafeKey = ''; applyLayout(); layoutTut(); if (S.selected) updatePanel(); }
 
   // ---------- 路由 ----------
+  function gameActive() { return !!S.tree && (S.phase === 'winter' || S.phase === 'playback' || S.phase === 'card' || S.phase === 'final'); }
   function route() {
     var name = (location.hash || '#home').replace('#', '');
     if (['home', 'field', 'review', 'guide', 'notes'].indexOf(name) < 0) {
       if (location.hash && location.hash !== '#home') { location.replace('#home'); return; }
       name = 'home';
     }
+    // 在遊戲中按瀏覽器返回：同「✕ 離開」
+    if (name === 'home' && S.screen === 'field' && !S.leaving && gameActive()) {
+      if (S.tutorial) endTutorial(false);
+      else {
+        requestLeave();
+        try { history.forward(); } catch (e) { }
+        setTimeout(function () { if (location.hash !== '#field') location.replace('#field'); }, 160);
+        return;
+      }
+    }
+    S.leaving = false;
     if (name === 'field' && !S.tree) { var o = loadSave(); if (o) { restore(o); } else { location.replace('#home'); return; } }
     if (name === 'review' && !(S.tree && S.finished)) { location.replace(S.tree ? '#field' : '#home'); return; }
     if (S.screen !== name && (name === 'guide' || name === 'notes')) prevHash = S.screen === 'home' ? '#home' : '#' + S.screen;
-    S.screen = name; hideBubble(); closeMenu();
+    S.screen = name; closeMenu(); if (name !== 'field') closeLeave();
     ['home', 'field', 'review', 'guide', 'notes'].forEach(function (n) { var el = $('screen-' + n); if (n !== 'field') el.hidden = n !== name; });
     if (name === 'home') {
       if (S.phase !== 'home') { S.phase = 'home'; }
-      S.tutorial = null;
+      S.tutorial = null; hideTut();
       UI.closeCard($('card-root'));
       renderHome();
       AU && (AU.setSeason(0), AU.setMood('quiet'));
@@ -643,18 +949,18 @@
       if (S.tutorial == null && S.finished && S.phase !== 'final' && S.phase !== 'card') S.phase = 'final';
       if (S.phase === 'home') S.phase = S.finished ? 'final' : 'winter';
       lastSafeKey = ''; applyLayout();
-      if (S.phase === 'winter') { renderer.fitTo(S.tree, S.view === 'top'); computeGlow(); }
+      if (S.phase === 'winter') { renderer.fitTo(S.tree, false); refreshPred(); computeGlow(); }
       if (S.phase === 'final' && !$('card-root').firstChild) showFinal();
     }
     if (name === 'review') showReview();
     if (name === 'guide' || name === 'notes') {
-      Array.prototype.forEach.call(document.querySelectorAll('[data-back]'), function (a) { a.setAttribute('href', S.tree ? '#field' : '#home'); });
+      var hasGame = !!S.tree || !!loadSave();
+      Array.prototype.forEach.call(document.querySelectorAll('[data-back]'), function (a) { a.setAttribute('href', S.tree ? '#field' : '#home'); a.textContent = S.tree ? '← 回到遊戲' : '← 回到開場'; });
       if (name === 'guide') UI.renderGuide($('guide-body'));
-      if (!S.tree) { var sv = loadSave(); if (sv) { try { restore(sv); } catch (e) { } } }
+      if (!S.tree && hasGame) { var sv = loadSave(); if (sv) { try { restore(sv); } catch (e) { } } }
       if (name === 'notes') renderNotesScreen();
       var sh = $('screen-' + name); sh.scrollTop = 0;
     }
-    if (name !== 'home' && name !== 'field') { /* sheets/ review keep canvas idle */ }
     lastSafeKey = ''; applyLayout();
     applyPhase(); if (S.tree && name === 'field') updateAll();
     $('stage').style.visibility = (name === 'guide' || name === 'notes' || name === 'review') ? 'hidden' : 'visible';
@@ -678,14 +984,13 @@
     if (document.hidden || !renderer) return;
     var dt = lastTs ? Math.min(0.1, (ts - lastTs) / 1000) : 0.016; lastTs = ts;
     if (S.screen === 'guide' || S.screen === 'notes' || S.screen === 'review') return;
-    if (S.pb) stepPlayback(dt);
-    // 教學手指
-    var f = $('finger');
-    if (S.tutorial && S.phase === 'winter' && S.screen === 'field') {
-      var tg = tutTarget();
-      if (tg && !S.selected) { var pt = renderer.pointAt(tg.id, tg.t); if (pt) { f.hidden = false; f.style.transform = 'translate(' + (pt.x - 8) + 'px,' + (pt.y - 4) + 'px)'; } else f.hidden = true; }
-      else f.hidden = true;
-    } else if (!f.hidden) f.hidden = true;
+    stepCam(ts); stepInertia(dt);
+    if (S.pb && !S.paused) stepPlayback(dt);
+    if (S.screen === 'field') {
+      var yawKey = Math.round(S.cam.yaw * 10);
+      if (frame.yk !== yawKey) { frame.yk = yawKey; var nd = document.getElementById('compass-needle'); if (nd) nd.setAttribute('transform', 'rotate(' + (-S.cam.yaw).toFixed(1) + ')'); if (S.tutorial) tutCheck(); }
+      if (S.tutorial) layoutTut();
+    }
     var always = S.screen === 'home' || S.pb || (S.glow && S.glow.size && S.screen === 'field') || renderer.busy || S.overlay === 'vigor';
     if (reduce && !dirty && !S.pb && !renderer.busy) return;
     if (!reduce || dirty || S.pb || renderer.busy || always) { drawNow(ts); dirty = false; }
@@ -699,11 +1004,14 @@
       OC.metrics.setRules(rules); OC.exporter.setRules(rules); OC.scenarios.init(rules.scenarios); UI.init(rules);
       renderer = OC.render.create($('stage'));
       try { S.album = JSON.parse(lsGet('oc.album') || '[]'); } catch (e) { S.album = []; }
-      $('finger').appendChild(UI.handSVG());
+      $('tut-tap').appendChild(UI.handSVG());
       bindCanvas(); bindUI(); updateSoundBtn();
       if ('ResizeObserver' in window) new ResizeObserver(function () { onResize(); }).observe($('stage'));
       S.retrySnapshot = null;
-      window.OCApp = { S: S, start: start, advance: advance, startTutorial: startTutorial, renderer: renderer, route: route, showFinal: showFinal, doCut: doCut, audio: AU };
+      window.OCApp = {
+        S: S, start: start, advance: advance, startTutorial: startTutorial, renderer: renderer, route: route, showFinal: showFinal, doCut: doCut, audio: AU,
+        nextBranch: nextBranch, setHeight: setHeight, camTo: camTo, requestLeave: requestLeave, tutGo: tutGo, selectBranch: selectBranch
+      };
       route();
       requestAnimationFrame(frame);
     }).catch(function (err) {

@@ -13,14 +13,14 @@ function hook(page, tag) {
 async function cutOne(page) {
   const pt = await page.evaluate(() => {
     const A = window.OCApp, tree = A.S.tree;
-    const c = A.renderer.segs.filter(s => { const b = tree.branches.get(s.id); return b && b.order >= 2 && b.length > 10; });
+    const c = A.renderer.segs.filter(s => { const b = tree.branches.get(s.id); return b && b.order >= 2 && b.length > 10 && s.my > 190 && s.mx < window.innerWidth - 430 && s.my < window.innerHeight - 150; });
     if (!c.length) return null;
     const s = c[Math.floor(c.length / 2)];
     const r = document.getElementById('stage').getBoundingClientRect();
     return { x: r.left + s.mx, y: r.top + s.my };
   });
   await page.mouse.click(pt.x, pt.y); await page.waitForTimeout(150);
-  await page.locator('#cut-fab').click(); await page.waitForTimeout(150);
+  await page.locator('#ip-cut').click(); await page.waitForTimeout(150);
 }
 (async () => {
   const browser = await chromium.launch();
