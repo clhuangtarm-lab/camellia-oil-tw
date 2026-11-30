@@ -44,7 +44,7 @@
   }
   function resetWinterState() {
     S.selected = null; S.msg = ''; S.sv = null; S.pb = null; S.hideIds = null; S.trunc = null; S.veil = 0; debrisStack = []; hideBubble();
-    if (renderer) renderer.clearFx();
+    if (renderer) { renderer.clearFx(); renderer.invalidate(); }
     if (S.tree) { renderer && renderer.fitTo(S.tree, S.view === 'top'); computeGlow(); }
     S.basketN = S.tree && S.tree.history.length ? Math.min(40, renderer ? S.basketN : 0) : 0;
     dirty = true;
@@ -230,6 +230,7 @@
   }
   function updateAll() {
     var t = S.tree; if (!t) return;
+    renderer.invalidate();
     var yr = Math.min(5, t.year), hudSeason = S.pb ? SEASON_CH[Math.min(3, Math.floor(S.pb.p * 4))] : '冬';
     $('hud-year').textContent = '第 ' + yr + ' 年 · ' + hudSeason;
     var dots = $('hud-dots'); UI.clear(dots);
@@ -279,7 +280,7 @@
   function drawNow(ts) {
     if (!renderer) return;
     var tree, st = renderState(ts);
-    if (S.screen === 'home') { tree = S.demo; st.glowIds = null; st.selectedId = null; st.cutPreview = null; st.hoverId = null; st.moment = null; st.basket = 6; }
+    if (S.screen === 'home') { tree = S.demo; st.glowIds = null; st.selectedId = null; st.cutPreview = null; st.hoverId = null; st.moment = null; st.basket = 6; st.noScale = true; }
     else if (S.screen === 'field' && S.tree) { tree = S.sv && S.sv.tree ? S.sv.tree : S.tree; }
     else return;
     if (!tree) return;

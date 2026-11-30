@@ -447,7 +447,7 @@
     var stars = h('div', { class: 'fc-stars', role: 'img', 'aria-label': d.stars + ' 顆星' }, [1, 2, 3].map(function (i) { return starSVG(i <= d.stars); }));
     var mx = Math.max.apply(null, d.harvests.concat([1]));
     var bars = h('div', { class: 'fc-bars', role: 'img', 'aria-label': '五年收成' }, d.harvests.map(function (v, i) {
-      return h('div', { class: 'fc-bar' }, [h('i', { style: 'height:' + Math.max(8, Math.round(v / mx * 100)) + '%' }), h('span', { class: 'num', text: String(Math.round(v)) })]);
+      return h('div', { class: 'fc-bar' }, [h('i', { style: 'height:' + Math.max(6, Math.round(v / mx * 54)) + 'px' }), h('span', { class: 'num', text: String(Math.round(v)) })]);
     }));
     var msg = h('p', { class: 'ex-msg', id: 'final-img-msg', role: 'status', hidden: '' });
     var card = h('div', { class: 'fcard', role: 'dialog', 'aria-label': '五年結算' }, [

@@ -38,7 +38,7 @@
     opts = opts || {};
     var ctx = canvas.getContext('2d');
     var W = 300, H = 300, dpr = 1, col = {}, geo = new Map(), segs = [], lastView = null, fitState = null, safe = { l: 0, r: 0, t: 0, b: 0 };
-    var bgCache = {}, bgKey = '', debris = [], parts = [], snips = [], shakeUntil = 0, shakeStart = 0, lastT = 0, stats = { landed: 0, fruitDots: 0 };
+    var treeCv = null, tctx = null, treeKey = '', lastGeo = null, cacheGen = 0, bgCache = {}, bgKey = '', debris = [], parts = [], snips = [], shakeUntil = 0, shakeStart = 0, lastT = 0, stats = { landed: 0, fruitDots: 0 };
     var reduce = false;
     try { reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { }
     var lay = { gy: 0, hor: 0 };
@@ -56,7 +56,7 @@
       var r = canvas.getBoundingClientRect();
       W = Math.max(100, Math.round(r.width)); H = Math.max(100, Math.round(r.height));
       canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-      refreshColors(); bgKey = ''; fitState = null;
+      refreshColors(); bgKey = ''; fitState = null; spr = {}; treeKey = '';
     }
     function setSafe(s) { safe = { l: s.l || 0, r: s.r || 0, t: s.t || 0, b: s.b || 0 }; fitState = null; bgKey = ''; }
 
@@ -210,12 +210,36 @@
         return { top: true, s: Math.min(availW, H - 90) / 2 / ext, cx: safe.l + availW / 2, cy: H / 2, gy: lay.gy, ext: ext };
       }
       var vh = Math.max(hMax * 1.05, (sc ? sc.gen.viewHeight : 300) * 0.45);
-      var s = Math.min(0.72 * H / vh, availH / (hMax * 1.04), availW / ((maxX - minX) * (W < 600 ? 0.8 : 1) + (W < 600 ? 50 : 90)));
+      var s = Math.min(0.72 * H / vh, availH / (hMax * 1.04), availW / ((maxX - minX) + (W < 600 ? 80 : 90)));
       return { top: false, s: s, cx: safe.l + availW / 2 - (minX + maxX) / 2 * s, gy: lay.gy };
     }
     function fitTo(tree, top) { ensureBg(); fitState = fitCompute(tree, !!top); return fitState; }
 
     function shade(color, amt, darkc) { return css(mixA(color, darkc || '#16240F', amt)); }
+
+
+    var tidMap = typeof WeakMap !== 'undefined' ? new WeakMap() : null, tidN = 0;
+    function tid(o) { if (!o) return 0; var v = tidMap.get(o); if (!v) { v = ++tidN; tidMap.set(o, v); } return v; }
+    function fr0size(s) { return clamp(2.5 * s, 5, 9.5); }
+    function drawDrops(tree, sv, ghost, fr) {
+      var harv = sv.harvest, landed = 0, total = 0, bx = basketPos();
+      tree.fruitsOnTree.forEach(function (f0) {
+        if (f0.cohortYear !== tree.year - 1) return;
+        var b = tree.branches.get(f0.branchId); if (!b) return;
+        var g = geo.get(b.id); if (!g || g.hidden) return;
+        var n = Math.min(f0.count, 2);
+        for (var i = 0; i < n; i++) {
+          total++;
+          var key = hash(b.id, i + 90), q = clamp((harv - key * 0.6) / 0.4, 0, 1);
+          if (q >= 1) { landed++; continue; }
+          var u = 0.45 + 0.55 * hash(b.id, i + 10), qp = quad(g, u * g.uMax), ox = (hash(b.id, i + 20) - 0.5) * 12, oy = 3 + hash(b.id, i + 30) * 7;
+          var x = qp[0] + ox, y = qp[1] + oy;
+          if (q > 0) { x = x + (bx.x + (hash(b.id, i + 91) - 0.5) * 30 - x) * q; y = y + (bx.y - 6 - y) * q * q; }
+          ctx.globalAlpha = ghost && ghost.has(b.id) ? 0.35 : 1; fruitDot(x, y, fr, sv.ripe != null ? sv.ripe : 1); ctx.globalAlpha = 1;
+        }
+      });
+      stats.fruitDots = total; stats.landed = landed;
+    }
 
     // ---------- 主繪圖 ----------
     function draw(tree, st) {
@@ -315,6 +339,21 @@
 
       function isYoung(b) { return (tree.year - b.bornYear) <= (winter ? 1 : 0) && b.order >= 1; }
       var barkDark = '#5A3F29', barkLight = '#9A7550', barkTop = '#A98A62';
+      // 命中測試用的曲線段：每個畫面都重建
+      list.forEach(function (b) {
+        var g = geo.get(b.id); if (g.hidden) return;
+        segs.push({ id: b.id, x0: g.a0x, y0: g.a0y, x1: g.a1x, y1: g.a1y, mx: g.pts[Math.floor(g.pts.length / 4) * 2], my: g.pts[Math.floor(g.pts.length / 4) * 2 + 1], order: b.order, pts: g.pts });
+      });
+      // ---- 樹層快取：枝、葉、花、果畫在離屏畫布，狀態沒變就直接貼上 ----
+      var main = ctx, qz = function (x) { return x == null ? 'n' : Math.round(x * 150); };
+      var ckey = [tid(tree), tree.year, tree.season, top ? 1 : 0, overlay, W, H, dpr, tid(F), cacheGen,
+        sv ? [qz(sv.sp), qz(sv.grow), qz(sv.leafOpen), qz(sv.bud), qz(sv.ripe), qz(sv.flower), qz(sv.newFruit), sv.harvest != null ? 1 : 0, tid(sv.newIds || tree)].join(',') : '-',
+        cp ? cp.id + ':' + Math.round(cp.t * 50) : '', hide ? hide.size : 0, trunc ? Object.keys(trunc).join('.') : '', overlay === 'vigor' ? (now | 0) : ''].join('|');
+      var hitC = !!treeCv && ckey === treeKey;
+      if (hitC && lastGeo) lastGeo.forEach(function (o, id) { var g = geo.get(id); if (g) { g.col = o.col; g.leaves = o.leaves; g.lc = o.lc; g.lsize = o.lsize; } });
+      if (!hitC) {
+        if (!treeCv || treeCv.width !== canvas.width || treeCv.height !== canvas.height) { treeCv = document.createElement('canvas'); treeCv.width = canvas.width; treeCv.height = canvas.height; tctx = treeCv.getContext('2d'); }
+        tctx.setTransform(dpr, 0, 0, dpr, 0, 0); tctx.clearRect(0, 0, W, H); ctx = tctx;
       // ---- 枝幹 ----
       list.forEach(function (b) {
         var g = geo.get(b.id); if (g.hidden) return;
@@ -352,7 +391,6 @@
           }
           ctx.globalAlpha = 1;
         }
-        segs.push({ id: b.id, x0: g.a0x, y0: g.a0y, x1: g.a1x, y1: g.a1y, mx: g.pts[Math.floor(g.pts.length / 4) * 2], my: g.pts[Math.floor(g.pts.length / 4) * 2 + 1], order: b.order, pts: g.pts });
       });
 
       // ---- 葉 ----
@@ -383,9 +421,10 @@
         });
         // 葉團底層（讓樹冠有量感）
         items.forEach(function (it) {
-          var g = it.g, rad = clamp(Math.sqrt(it.lf) * s * 6.2, 5, 110), q = quad(g, 0.78 * g.uMax);
-          ctx.globalAlpha = (ghost && ghost.has(it.b.id) ? 0.35 : 1) * 0.5;
-          ctx.fillStyle = css(mixA(it.A, '#0F1B0B', 0.25)); ctx.beginPath(); ctx.ellipse(q[0], q[1], rad, rad * 0.82, 0, 0, TAU); ctx.fill();
+          if (it.lf < 3) return;
+          var g = it.g, rad = clamp(Math.sqrt(it.lf) * s * 4.2, 4, 90), q = quad(g, 0.8 * g.uMax);
+          ctx.globalAlpha = (ghost && ghost.has(it.b.id) ? 0.35 : 1) * 0.32;
+          ctx.fillStyle = css(mixA(it.A, '#10200C', 0.1)); ctx.beginPath(); ctx.arc(q[0], q[1], rad, 0, TAU); ctx.fill();
         });
         ctx.globalAlpha = 1;
         items.forEach(function (it) {
@@ -456,7 +495,6 @@
           }
         });
         // 果
-        stats.fruitDots = 0;
         var harv = sv && sv.harvest != null ? sv.harvest : -1, landed = 0, dropN = 0;
         var bx = basketPos();
         tree.fruitsOnTree.forEach(function (fr0) {
@@ -471,17 +509,11 @@
             var u = 0.45 + 0.55 * hash(b.id, i + 10), qp = quad(g, u * g.uMax), ox = (hash(b.id, i + 20) - 0.5) * 12, oy = 3 + hash(b.id, i + 30) * 7;
             var x = qp[0] + ox, y = qp[1] + oy, size = fr, a = alpha0;
             if (sv && sv.newFruit != null && !old) { a *= sv.newFruit; size = fr * (0.5 + 0.5 * sv.newFruit); }
-            if (old && harv >= 0) {
-              var key = hash(b.id, i + 90), q = clamp((harv - key * 0.6) / 0.4, 0, 1);
-              stats.fruitDots++;
-              if (q >= 1) { landed++; continue; }
-              if (q > 0) { x = x + (bx.x + (hash(b.id, i + 91) - 0.5) * 30 - x) * q; y = y + (bx.y - 6 - y) * q * q; dropN++; }
-            }
+            if (old && harv >= 0) continue;
             if (a <= 0.02) continue;
             ctx.globalAlpha = a; fruitDot(x, y, size, rip); ctx.globalAlpha = 1;
           }
         });
-        if (harv >= 0) stats.landed = landed;
         // 花
         if (tree.season === 'autumn' || winter) {
           tree.flowersOpen.forEach(function (f) {
@@ -499,6 +531,12 @@
           });
         }
       }
+
+        ctx = main; treeKey = ckey;
+        lastGeo = new Map(); geo.forEach(function (g, id) { lastGeo.set(id, { col: g.col, leaves: g.leaves, lc: g.lc, lsize: g.lsize }); });
+      }
+      ctx.drawImage(treeCv, 0, 0, W, H);
+      if (!top && sv && sv.harvest != null && sv.harvest >= 0) drawDrops(tree, sv, ghost, fr0size(s));
 
       // ---- 提示光暈（輕鬆／教學）----
       if (st.glowIds && st.glowIds.size) {
@@ -558,7 +596,7 @@
       stepEffects(dt, now, gy);
 
       // ---- 比例尺 ----
-      if (!top) {
+      if (!top && !st.noScale) {
         var len = 50 * s, sx0 = 18, sy0 = W < 600 ? gy - 16 : H - 28;
         ctx.strokeStyle = 'rgba(70,52,30,0.85)'; ctx.fillStyle = 'rgba(70,52,30,0.9)'; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.moveTo(sx0, sy0); ctx.lineTo(sx0 + len, sy0); ctx.moveTo(sx0, sy0 - 4); ctx.lineTo(sx0, sy0 + 4); ctx.moveTo(sx0 + len, sy0 - 4); ctx.lineTo(sx0 + len, sy0 + 4); ctx.stroke();
@@ -590,7 +628,18 @@
       ctx.quadraticCurveTo(x - s2 * d, y + c * d, x + hx, y + hy);
       ctx.quadraticCurveTo(x + s2 * d, y - c * d, x - hx, y - hy);
     }
+    var spr = {};
+    function sprite(key, size, fn) {
+      var c = spr[key]; if (c) return c;
+      c = document.createElement('canvas'); c.width = Math.ceil(size * dpr); c.height = Math.ceil(size * dpr);
+      var x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); var o = ctx; ctx = x; fn(size / 2); ctx = o; c._s = size; spr[key] = c; return c;
+    }
     function flower(x, y, r, rot) {
+      var rr = Math.max(3, Math.round(r * 2) / 2), v = Math.floor(((rot % TAU) / TAU) * 3), size = Math.ceil(rr * 2.9) + 2;
+      var c = sprite('F' + rr + ':' + v + ':' + dpr, size, function (h) { flowerPath(h, h, rr, v * 0.7); });
+      ctx.drawImage(c, x - size / 2, y - size / 2, size, size);
+    }
+    function flowerPath(x, y, r, rot) {
       var i;
       ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = 'rgba(90,80,50,0.45)'; ctx.lineWidth = 0.8;
       for (i = 0; i < 5; i++) {
@@ -602,6 +651,11 @@
       for (i = 0; i < 6; i++) { var b2 = i * TAU / 6 + rot; ctx.fillRect(x + Math.cos(b2) * r * 0.26 - 0.6, y + Math.sin(b2) * r * 0.26 - 0.6, 1.2, 1.2); }
     }
     function fruitDot(x, y, r, rip) {
+      var rr = Math.max(3, Math.round(r * 2) / 2), rp = Math.round(clamp(rip, 0, 1) * 10), size = Math.ceil(rr * 2) + 4;
+      var c = sprite('U' + rr + ':' + rp + ':' + dpr, size, function (h) { fruitPath(h, h, rr, rp / 10); });
+      ctx.drawImage(c, x - size / 2, y - size / 2, size, size);
+    }
+    function fruitPath(x, y, r, rip) {
       var c = mixA('#7FA24A', '#8A4B2C', clamp(rip, 0, 1));
       ctx.fillStyle = css(c); ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
       ctx.strokeStyle = css(mixA(c, '#000000', 0.35)); ctx.lineWidth = 1; ctx.stroke();
@@ -670,8 +724,8 @@
       for (var i = 0; i < 3; i++) {
         ctx.strokeStyle = cols[i]; ctx.beginPath(); ctx.moveTo(0, ys[i]); ctx.lineTo(W, ys[i]); ctx.stroke();
         var tw = ctx.measureText(labels[i]).width + 14;
-        ctx.setLineDash([]); ctx.fillStyle = 'rgba(255,253,246,0.92)'; ctx.fillRect(10, ys[i] - 10, tw, 20);
-        ctx.fillStyle = cols[i]; ctx.fillText(labels[i], 17, ys[i] + 4); ctx.setLineDash([8, 5]);
+        ctx.setLineDash([]); ctx.fillStyle = 'rgba(255,253,246,0.92)'; ctx.fillRect(W - tw - 10, ys[i] - 10, tw, 20);
+        ctx.fillStyle = cols[i]; ctx.fillText(labels[i], W - tw - 3, ys[i] + 4); ctx.setLineDash([8, 5]);
       }
       ctx.setLineDash([]);
     }
@@ -776,7 +830,7 @@
 
     resize();
     return {
-      draw: draw, warm: function () { ensureBg(); for (var k = 0; k < 4; k++) bgFor(k); }, hitTest: hitTest, resize: resize, refreshColors: refreshColors, setSafe: setSafe, fitTo: fitTo, pointAt: pointAt, screenOf: screenOf,
+      invalidate: function () { cacheGen++; }, draw: draw, warm: function () { ensureBg(); for (var k = 0; k < 4; k++) bgFor(k); }, hitTest: hitTest, resize: resize, refreshColors: refreshColors, setSafe: setSafe, fitTo: fitTo, pointAt: pointAt, screenOf: screenOf,
       spawnDebris: spawnDebris, spawnReverse: spawnReverse, snip: snip, shake: function (now) { if (!reduce) { shakeStart = now; shakeUntil = now + 130; } },
       get size() { return { w: W, h: H }; }, get view() { return lastView; }, get segs() { return segs; }, get stats() { return stats; }, get busy() { return debris.length > 0 || parts.length > 0 || snips.length > 0; }, clearFx: function () { debris.length = 0; parts.length = 0; snips.length = 0; }
     };

@@ -58,6 +58,7 @@ button{font:inherit;color:inherit}
 .screen{position:absolute;inset:0}
 .screen.open,.screen.field{pointer-events:none}
 .screen.open>*,.screen.field>*{pointer-events:auto}
+.screen.field>.finger,.screen.field>.hud-tl,.screen.field>.bubble,.screen.field>.moment,.screen.open>.brand,.screen.open>.foot-line{pointer-events:none}
 
 /* 按鈕 */
 .btn{min-height:46px;padding:8px 18px;border:1px solid var(--hud-line);background:var(--hud);border-radius:23px;cursor:pointer;font-weight:500;font-size:15.5px;color:var(--ink);box-shadow:0 2px 6px rgba(50,40,20,.12)}
@@ -186,7 +187,7 @@ button{font:inherit;color:inherit}
 .fc-best{font-size:14px;color:var(--muted);margin-bottom:6px}
 .fc-bars{display:flex;gap:10px;align-items:flex-end;justify-content:center;height:78px;margin:10px 0 14px;padding:0 10px}
 .fc-bar{flex:1;max-width:48px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;position:relative}
-.fc-bar i{display:block;width:100%;background:#E9B83A;border-radius:6px 6px 2px 2px;min-height:6px;max-height:54px}
+.fc-bar i{display:block;width:100%;background:#E9B83A;border-radius:6px 6px 2px 2px;min-height:6px}
 .fc-bar span{font-size:12px;color:#5C5648}
 .fc-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
 .fc-actions .primary{grid-column:1/-1}
