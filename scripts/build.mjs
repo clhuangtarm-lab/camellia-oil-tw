@@ -399,6 +399,51 @@ async function buildMarkdownArticles() {
   console.log('  ✓ Markdown articles compiled');
 }
 
+// ── SEO：canonical、sitemap.xml、robots.txt ──────────────────────────────────
+// 正式網址。換網域時改環境變數 SITE_URL，或改這裡的預設值。
+const SITE_URL = (process.env.SITE_URL || 'https://camellia-oil-tw.pages.dev').replace(/\/+$/, '');
+
+function listHtml(dir, base = '') {
+  const out = [];
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const rel = base ? `${base}/${e.name}` : e.name;
+    if (e.isDirectory()) out.push(...listHtml(path.join(dir, e.name), rel));
+    else if (e.name.endsWith('.html')) out.push(rel);
+  }
+  return out;
+}
+
+function buildSeoFiles() {
+  const pages = listHtml(DIST).sort();
+  const today = new Date().toISOString().slice(0, 10);
+  const urls = [];
+
+  for (const rel of pages) {
+    const file = path.join(DIST, rel);
+    let html = fs.readFileSync(file, 'utf8');
+    // Cloudflare Pages 會把 /xxx.html 以 308 轉到 /xxx，所以 canonical 與 sitemap 用不含 .html 的最終網址。
+    const url = rel === 'index.html' ? `${SITE_URL}/` : `${SITE_URL}/${rel.replace(/\.html$/, '')}`;
+    urls.push(url);
+    if (!/rel="canonical"/.test(html)) {
+      const tags = `<link rel="canonical" href="${url}" />\n` +
+        (/property="og:url"/.test(html) ? '' : `<meta property="og:url" content="${url}" />\n`) +
+        (/property="og:type"/.test(html) ? '' : `<meta property="og:type" content="website" />\n`) +
+        (/property="og:locale"/.test(html) ? '' : `<meta property="og:locale" content="zh_TW" />\n`);
+      html = html.replace('</head>', `${tags}</head>`);
+      fs.writeFileSync(file, html, 'utf8');
+    }
+  }
+
+  const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n` +
+    `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
+    urls.map(u => `  <url><loc>${u}</loc><lastmod>${today}</lastmod></url>`).join('\n') +
+    `\n</urlset>\n`;
+  fs.writeFileSync(path.join(DIST, 'sitemap.xml'), sitemap, 'utf8');
+  fs.writeFileSync(path.join(DIST, 'robots.txt'),
+    `User-agent: *\nAllow: /\n\nSitemap: ${SITE_URL}/sitemap.xml\n`, 'utf8');
+  console.log(`  ✓ SEO files: ${pages.length} 頁加 canonical，已產生 sitemap.xml、robots.txt（${SITE_URL}）`);
+}
+
 // ── 主流程 ────────────────────────────────────────────────────────────────────
 async function main() {
   console.log('好油品味｜開始建置...');
@@ -414,6 +459,7 @@ async function main() {
   buildAwards();
   buildPurchase();
   await buildMarkdownArticles();
+  buildSeoFiles();
 
   console.log('\n✓ 建置完成 → dist/');
 }

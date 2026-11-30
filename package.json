@@ -10,6 +10,8 @@
     "content:build": "node scripts/build.mjs",
     "build": "node scripts/build.mjs",
     "dev": "node scripts/build.mjs --watch",
+    "redirect:build": "node scripts/build-redirect.mjs",
+    "redirect:deploy": "npm run build && npm run redirect:build && gh-pages -d dist-redirect --dotfiles",
     "predeploy": "npm run build",
     "deploy": "gh-pages -d dist"
   },
