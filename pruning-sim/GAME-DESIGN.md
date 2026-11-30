@@ -71,7 +71,12 @@ Canvas 填滿視窗（`height:100%`，不是 100vh），DPR 自適應。分層�
 
 ### 5.1 環境音與背景音樂（新增 `js/audio.js`，`OC.audio`）
 
-全部以 WebAudio 即時合成，不載入任何音檔、不引外部函式庫。首次使用者互動（點「下田」或任何按鈕）後才建立 AudioContext 並淡入（2 秒）。
+全部以 WebAudio 即時合成，不載入任何音檔、不引外部函式庫。
+
+**自動帶入聲音（與範例相同的做法）**
+1. 頁面載入時立即建立 AudioContext 並呼叫 `resume()`。若狀態變成 `running`（例如使用者是從好油品味網站點連結進來，Chrome 會允許同網域自動播放），開場畫面就直接淡入（2 秒）環境音＋開場音樂。
+2. 若瀏覽器擋下（狀態仍是 `suspended`），在 `document` 註冊一次性的 `pointerdown`、`touchstart`、`keydown`（capture 階段、`{ once: true }`），使用者**第一次點畫面任何地方**就 `resume()` 並淡入。不要求點特定按鈕。
+3. 開場畫面也要有聲音（冬季山風＋較稀疏的開場音樂），不是等「下田」才開始。
 
 **環境音（依季節與播放進度交叉淡化，3 秒）**
 | 季節 | 聲音 | 合成方式 |
@@ -94,7 +99,7 @@ Canvas 填滿視窗（`height:100%`，不是 100vh），DPR 自適應。分層�
 - HUD 右上 ☰ 旁加一個喇叭按鈕：點一下循環「全部開 → 只有環境音 → 靜音」，圖示隨狀態變化；狀態存 localStorage `oc.sound`（try/catch）。
 - 選單內另有兩個獨立開關：「背景音樂」「環境音」與「音效」。
 - 頁面切到背景（visibilitychange hidden）時 2 秒淡出並暫停 AudioContext；回來時淡入。
-- prefers-reduced-motion 不影響聲音；但若 `oc.sound` 未設定且裝置為行動裝置，預設只開效果音（避免在公共場合突然出聲），桌面預設全開。
+- 預設全開（桌面與手機相同）；使用者若曾切換過，依 `oc.sound` 記錄。prefers-reduced-motion 不影響聲音。
 - 驗收：check-game.cjs 檢查 `OC.audio` 狀態切換正確、切到靜音後 master gain 為 0、無 AudioContext 相關 console error（headless 下 AudioContext 可建立即可，不需聽到聲音）。
 
 ## 6. 年度小卡（取代原本的年度結果彈窗）
