@@ -10,3 +10,6 @@ uploads/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# 模擬器截圖輸出
+pruning-sim/shots/
