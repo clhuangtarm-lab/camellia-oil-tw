@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-redirect/
 handoff-extracted/
 
 # 上傳的原始檔（不需進版控）
@@ -10,6 +11,10 @@ uploads/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# 原始素材（不進公開 repo）
+pic/
+機能性/
 
 # 模擬器截圖輸出
 pruning-sim/shots/
