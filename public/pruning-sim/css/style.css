@@ -189,9 +189,10 @@ button{font:inherit;color:inherit}
 .fc-bar{flex:1;max-width:48px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;position:relative}
 .fc-bar i{display:block;width:100%;background:#E9B83A;border-radius:6px 6px 2px 2px;min-height:6px}
 .fc-bar span{font-size:12px;color:#5C5648}
-.fc-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.fc-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
 .fc-actions .primary{grid-column:1/-1}
-.fc-actions .btn{padding:6px 8px;font-size:14.5px}
+.fc-actions .btn{padding:6px 4px;font-size:13.5px;min-height:48px;border-radius:24px}
+.fc-actions .primary{font-size:18px}
 .ex-msg{margin:8px 0 0;padding:6px 10px;border-left:4px solid var(--ok);background:var(--bg);font-size:14px;text-align:left}
 .ex-msg.err{border-left-color:var(--warn);color:var(--warn)}
 .fcard .ex-msg{grid-column:1/-1}

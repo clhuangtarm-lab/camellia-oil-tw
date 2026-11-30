@@ -5,11 +5,14 @@
 
 | 檔案 | 內容 |
 |---|---|
-| `ARCHITECTURE.md` | 架構規格（v0.2 修正在最上方） |
+| `GAME-DESIGN.md` | v0.4 遊戲化改版規格（先玩、再教；優先於 ARCHITECTURE 的繪圖、介面、流程、視覺） |
+| `ARCHITECTURE.md` | 架構規格（v0.2 修正在最上方；模擬引擎部分仍有效） |
 | `NOTES.md` | 實作偏離規格處與已知限制 |
 | `test.cjs` | 引擎驗收測試 T01–T15：`node pruning-sim/test.cjs` |
 | `yields.cjs` | 各情境不修剪五年的採收量，用來檢查數值平衡：`node pruning-sim/yields.cjs` |
-| `shots.cjs` | Playwright 截圖檢查（先在 `public/pruning-sim/` 執行 `python3 -m http.server 8765`） |
+| `check-game.cjs` | 遊戲流程驗收（教學、五年、結算、回顧、聲音、字數、fps、水平捲動、無內部代號），截圖存 `shots/game-*.png`：先在 `dist/` 執行 `python3 -m http.server 8768` |
+| `check-export.cjs` | 匯出／匯入／結果圖檢查（先在 `dist/` 執行 `python3 -m http.server 8767`，或以 `BASE=` 指定網址） |
+| `shots.cjs` | v0.3 舊介面的截圖腳本，選擇器已不適用，僅留作參考 |
 
 ## 給專家修改數值
 

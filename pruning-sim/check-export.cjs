@@ -29,7 +29,7 @@ async function cutOne(page) {
   // headless Chromium 對中文下載檔名會回報 'download'，改在頁面端記錄 a.download 屬性
   await page.addInitScript(() => { window.__dl = []; const c = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) window.__dl.push(this.download); return c.call(this); }; });
   const lastName = async () => (await page.evaluate(() => window.__dl)).slice(-1)[0];
-  await page.goto(BASE + '#home'); await page.waitForSelector('.scn');
+  await page.goto(BASE + '#home'); await page.waitForSelector('.tree-card');
   await page.evaluate(() => window.OCApp.start('mature', 4242));
   await page.waitForSelector('#screen-field:not([hidden])'); await page.waitForTimeout(700);
   for (let i = 0; i < 3; i++) await cutOne(page);

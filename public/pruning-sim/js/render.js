@@ -38,7 +38,7 @@
     opts = opts || {};
     var ctx = canvas.getContext('2d');
     var W = 300, H = 300, dpr = 1, col = {}, geo = new Map(), segs = [], lastView = null, fitState = null, safe = { l: 0, r: 0, t: 0, b: 0 };
-    var treeCv = null, tctx = null, treeKey = '', lastGeo = null, cacheGen = 0, bgCache = {}, bgKey = '', debris = [], parts = [], snips = [], shakeUntil = 0, shakeStart = 0, lastT = 0, stats = { landed: 0, fruitDots: 0 };
+    var treeCv = null, tctx = null, treeKey = '', treeBase = '', treeAt = 0, lastGeo = null, cacheGen = 0, bgCache = {}, bgKey = '', debris = [], parts = [], snips = [], shakeUntil = 0, shakeStart = 0, lastT = 0, stats = { landed: 0, fruitDots: 0 };
     var reduce = false;
     try { reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { }
     var lay = { gy: 0, hor: 0 };
@@ -210,7 +210,7 @@
         return { top: true, s: Math.min(availW, H - 90) / 2 / ext, cx: safe.l + availW / 2, cy: H / 2, gy: lay.gy, ext: ext };
       }
       var vh = Math.max(hMax * 1.05, (sc ? sc.gen.viewHeight : 300) * 0.45);
-      var s = Math.min(0.72 * H / vh, availH / (hMax * 1.04), availW / ((maxX - minX) + (W < 600 ? 80 : 90)));
+      var s = Math.min(0.72 * H / vh, availH / (hMax * 1.04), availW / ((maxX - minX) + (W < 600 ? 55 : 90)));
       return { top: false, s: s, cx: safe.l + availW / 2 - (minX + maxX) / 2 * s, gy: lay.gy };
     }
     function fitTo(tree, top) { ensureBg(); fitState = fitCompute(tree, !!top); return fitState; }
@@ -349,7 +349,8 @@
       var ckey = [tid(tree), tree.year, tree.season, top ? 1 : 0, overlay, W, H, dpr, tid(F), cacheGen,
         sv ? [qz(sv.sp), qz(sv.grow), qz(sv.leafOpen), qz(sv.bud), qz(sv.ripe), qz(sv.flower), qz(sv.newFruit), sv.harvest != null ? 1 : 0, tid(sv.newIds || tree)].join(',') : '-',
         cp ? cp.id + ':' + Math.round(cp.t * 50) : '', hide ? hide.size : 0, trunc ? Object.keys(trunc).join('.') : '', overlay === 'vigor' ? (now | 0) : ''].join('|');
-      var hitC = !!treeCv && ckey === treeKey;
+      var baseKey = [tid(tree), W, H, dpr, cacheGen, top ? 1 : 0, overlay].join('|');
+      var hitC = !!treeCv && (ckey === treeKey || (!!sv && baseKey === treeBase && now - treeAt < 50 && now >= treeAt));
       if (hitC && lastGeo) lastGeo.forEach(function (o, id) { var g = geo.get(id); if (g) { g.col = o.col; g.leaves = o.leaves; g.lc = o.lc; g.lsize = o.lsize; } });
       if (!hitC) {
         if (!treeCv || treeCv.width !== canvas.width || treeCv.height !== canvas.height) { treeCv = document.createElement('canvas'); treeCv.width = canvas.width; treeCv.height = canvas.height; tctx = treeCv.getContext('2d'); }
@@ -394,7 +395,7 @@
       });
 
       // ---- 葉 ----
-      var Lpx = clamp(6.4 * s, 8, 19);
+      var Lpx = clamp(6.8 * s, 8.5, 20);
       var shadeAmt = 0.15 + 0.38 * sstep(1.4, 2.2, sp) * (1 - sstep(2.9, 3.6, sp));
       var cD = pal(LEAF_D, sp), cL = pal(LEAF_L, sp);
       var lightA = '#1f3a5c', lightB = '#e8b53c';
@@ -407,7 +408,7 @@
           var isNew = newSet && newSet.has(b.id);
           var open = isNew ? clamp(sv.leafOpen != null ? sv.leafOpen : sv.grow, 0, 1) : 1;
           var lf = b.leaf * (isNew ? Math.max(0.05, open) : 1);
-          var n = Math.min(80, Math.ceil(lf * 17)); if (n < 1) return;
+          var n = Math.min(90, Math.ceil(lf * 21)); if (n < 1) return;
           var A, B;
           if (overlay === 'light') { A = mixA(lightA, lightB, b.light); B = mixA(lightA, lightB, clamp(b.light + 0.14, 0, 1)); }
           else {
@@ -532,7 +533,7 @@
         }
       }
 
-        ctx = main; treeKey = ckey;
+        ctx = main; treeKey = ckey; treeBase = baseKey; treeAt = now;
         lastGeo = new Map(); geo.forEach(function (g, id) { lastGeo.set(id, { col: g.col, leaves: g.leaves, lc: g.lc, lsize: g.lsize }); });
       }
       ctx.drawImage(treeCv, 0, 0, W, H);
