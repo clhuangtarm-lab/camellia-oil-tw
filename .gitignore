@@ -15,3 +15,6 @@ desktop.ini
 # 原始素材（不進公開 repo）
 pic/
 機能性/
+
+# 內容資料庫 Excel（只留本機）
+/*.xlsx
