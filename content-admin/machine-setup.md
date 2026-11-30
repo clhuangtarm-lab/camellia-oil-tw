@@ -9,8 +9,8 @@
 | 工具 | 說明 | 下載 |
 |------|------|------|
 | Node.js 20+ | 建置腳本執行環境 | https://nodejs.org |
-| Git | 版本控管與部署 | https://git-scm.com |
-| GitHub 帳號 | 部署至 clhuangtarm-lab 組織 | — |
+| Git | 版本控管；推送到 master 即自動部署 | https://git-scm.com |
+| GitHub 帳號 | 推送至 clhuangtarm-lab/camellia-oil-tw | — |
 
 ---
 
@@ -28,8 +28,8 @@ C:\Users\{使用者名稱}\OneDrive\AI_農業知識庫\87_Camellia oil\website\
 git clone https://github.com/clhuangtarm-lab/camellia-oil-tw.git website
 ```
 
-> 注意：clone 下來的是 `gh-pages` 分支的已建置內容，**不包含** `src/` 原始碼。
-> 原始碼唯一的保存位置是 OneDrive。請確認 OneDrive 同步正常後再進行後續步驟。
+> clone 下來的是 `master` 分支，包含完整原始碼（`src/`、`public/`、`scripts/`）。
+> 以下檔案刻意不進 GitHub，只存在 OneDrive：根目錄的 `*.xlsx` 內容資料庫、`pic/` 原始照片、`機能性/` 文獻 PDF。需要這些檔案時，請確認 OneDrive 同步正常。
 
 ---
 
@@ -68,7 +68,7 @@ git remote add origin https://github.com/clhuangtarm-lab/camellia-oil-tw.git
 
 ## 步驟四：確認 GitHub 登入
 
-部署時需要 GitHub 帳號權限（clhuangtarm-lab 組織成員）。
+推送到 GitHub 需要 clhuangtarm-lab 帳號權限。推送到 master 後會自動部署，所以本機不需要登入 Cloudflare。
 
 ```bash
 # 確認目前登入身分
@@ -111,8 +111,8 @@ npm run build
 ### 更新靜態頁面內容（如 resources.html）
 
 1. 直接編輯 `src/pages/` 下的 HTML 檔
-2. 執行 `npm run build`
-3. 執行 `npm run deploy`
+2. 執行 `npm run build`，確認建置成功
+3. 提交並推送到 master（見下方「部署方式」）
 
 ### 更新得獎名單
 
@@ -120,7 +120,7 @@ npm run build
 2. 同步更新 `src/data/purchase-info.json`
 3. 執行 `npm run build`
 4. 確認 `dist/awards.html` 與 `dist/purchase.html` 正確
-5. 執行 `npm run deploy`
+5. 提交並推送到 master
 
 ### 新增文章 / 活動 / 出版品
 
@@ -130,20 +130,26 @@ npm run content:new activity 活動slug
 npm run content:new resource 資源slug
 ```
 
-編輯產生的 Markdown 檔後，執行 `npm run content:check` → `npm run build` → `npm run deploy`。
+編輯產生的 Markdown 檔後，執行 `npm run content:check` → `npm run build` → 提交並推送到 master。
 
 ---
 
-## 部署指令
+## 部署方式
+
+推送到 GitHub `master`（或在 GitHub 合併 PR）就會自動部署到 Cloudflare Pages：
 
 ```bash
-npm run deploy
+git add -A
+git commit -m "說明這次改了什麼"
+git push origin master
 ```
 
-等同於先執行 `npm run build`，再將 `dist/` 推送至 GitHub Pages。
+GitHub Actions 會在雲端重新建置並部署，約 30～60 秒後生效：
+https://camellia-oil-tw.pages.dev
 
-部署成功後，正式網址約 1～3 分鐘生效（GitHub CDN 快取）：
-https://clhuangtarm-lab.github.io/camellia-oil-tw/
+部署進度看 GitHub repo 的「Actions」分頁。細節、手動備用做法與代幣重建步驟見 `cloudflare-pages-deploy.md`。
+
+**不要執行 `npm run deploy`**：它是舊的 GitHub Pages 部署，會蓋掉舊網址上的轉址頁。
 
 ---
 
@@ -151,24 +157,25 @@ https://clhuangtarm-lab.github.io/camellia-oil-tw/
 
 - **不要直接編輯 `dist/` 下的任何檔案**，每次 build 都會覆蓋
 - `src/data/awards.json` 與 `src/data/purchase-info.json` 是資料源，改這裡
-- 原始碼（`src/`、`public/`、`scripts/`）只存在 OneDrive，GitHub 上只有建置後的靜態檔
+- 原始碼在 GitHub `master` 與 OneDrive 各有一份；`dist/` 不進版控，由部署流程自行建置
 
 ---
 
 ## 常見問題
 
-**Q：`npm run deploy` 顯示 `ProcessError: destination path already exists`**
+**Q：推送後 Actions 顯示紅叉（部署失敗）**
 
-gh-pages 快取衝突。執行以下指令清除後重試：
-
-```bash
-node -e "import('gh-pages').then(m => m.default.clean())"
-npm run deploy
-```
+點進失敗的那次執行，看是哪一步失敗：
+- `npm run build` 失敗：在本機跑 `npm run build`，依錯誤訊息修正後再推送。
+- `Deploy dist to Cloudflare Pages` 失敗、訊息提到 authentication 或 token：Cloudflare 代幣被刪除或過期，依 `cloudflare-pages-deploy.md` 重建代幣。
 
 **Q：部署後網站沒有更新**
 
-瀏覽器或 GitHub CDN 快取。等待 1～3 分鐘，或以 Ctrl+Shift+R 強制重新整理。
+先到 Actions 分頁確認這次部署是綠勾。成功後仍看到舊內容，多半是瀏覽器快取，以 Ctrl+Shift+R 強制重新整理。
+
+**Q：本機建置時檔案突然不見或顯示 Permission denied**
+
+Avira 可能把檔案誤判為病毒並隔離（2026-11-30 發生在 `public/pruning-sim/js/render.js`）。在 Avira 隔離區確認後，把專案資料夾或該檔加入排除，再用 `git checkout -- 檔案路徑` 從 Git 還原。
 
 **Q：`npm run build` 失敗**
 
