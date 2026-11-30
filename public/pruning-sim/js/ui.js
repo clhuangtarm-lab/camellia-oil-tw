@@ -169,7 +169,7 @@
       var t = R.branchTypes.filter(function (x) { return x.flag === f; })[0];
       if (!t) return;
       shown++;
-      cons.appendChild(h('p', {}, [h('b', { text: t.name + '：' }), t.consider, h('span', { class: 'rule-ref', text: ' ' + t.rule })]));
+      cons.appendChild(h('p', {}, [h('b', { text: t.name + '：' }), t.consider]));
     });
     if (!shown) {
       cons.appendChild(h('p', { text: b.order === 0 ? '主幹是樹的骨幹，基部不能剪；在高處短截會一併移除其上所有枝條。' : '位置與受光正常。先看看周圍是否擁擠，再決定要不要動它。' }));
@@ -237,7 +237,7 @@
       h('div', { class: 'stats' }, [
         stat('新梢', rec.newShoots), stat('徒長枝', rec.waterSprouts), stat('開花', rec.flowers), stat('結果', rec.set), stat('採收（相對）', rec.harvest)
       ]),
-      h('div', { class: 'obs' }, texts.map(function (t) { return h('p', {}, [t.text, h('span', { class: 'rule-ref', text: ' ' + t.rule })]); })),
+      h('div', { class: 'obs' }, texts.map(function (t) { return h('p', { text: t.text }); })),
       h('div', { class: 'goal-title', text: '十項指標（相對指數，與去年比較）' }),
       metricRows(rec.metrics, prevMetrics),
       h('p', { class: 'ex-msg err', id: 'album-warn', role: 'alert', hidden: '', text: '瀏覽器空間不足，這張照片沒有保存' }),
@@ -281,7 +281,6 @@
         h('div', {}, [h('div', { class: 'goal-title', text: '可以再改進' })].concat(review.improvements.length ? review.improvements.map(function (s) { return h('p', { class: 'improve', text: s.text }); }) : [h('p', { class: 'muted', text: '沒有明顯落後的項目。' })]))
       ]),
       h('div', { class: 'goal-title', text: '五年平均指標' }), metricRows(review.avgMetrics, null),
-      h('p', { class: 'tiny' }, ['相關規則：' + review.ruleRefs.join('、')]),
       h('p', { class: 'disclaimer', text: R.meta.disclaimer }),
       h('p', { class: 'ex-msg', id: 'final-img-msg', role: 'status', hidden: '' }),
       h('div', { class: 'modal-actions' }, [
@@ -433,7 +432,7 @@
       cal.appendChild(r);
     });
     el.appendChild(cal);
-    el.appendChild(h('p', { class: 'tiny', text: R.calendar.note + '（' + R.calendar.source.join('、') + '）' }));
+    el.appendChild(h('p', { class: 'tiny', text: R.calendar.note }));
     // 樹形
     el.appendChild(h('h3', { text: '樹形' }));
     var forms = h('div', { class: 'forms' });
@@ -443,7 +442,7 @@
       forms.appendChild(h('div', { class: 'card form' }, [h('h4', { text: f[1] }), h('div', { class: 'form-pair' }, [c1, c2]), h('p', { class: 'muted', text: ruleText(f[2]) })]));
     });
     el.appendChild(forms);
-    var rows = R.techRefs.map(function (t) { return h('tr', {}, [h('th', { scope: 'row', text: t.item }), h('td', { text: t.value }), h('td', { class: 'num', text: t.source })]); });
+    var rows = R.techRefs.map(function (t) { return h('tr', {}, [h('th', { scope: 'row', text: t.item }), h('td', { text: t.value })]); });
     el.appendChild(h('div', { class: 'table-wrap' }, [h('table', { class: 'tbl' }, [h('caption', { text: '技術參考值' }), h('tbody', {}, rows)])]));
     el.appendChild(h('p', { class: 'tiny', text: R.techRefsNote }));
     // 枝條辨識
@@ -452,7 +451,7 @@
     R.branchTypes.forEach(function (t) {
       bt.appendChild(h('article', { class: 'card type' }, [
         h('div', { class: 'chip f-' + t.flag, text: t.name }),
-        h('p', { text: t.desc }), h('p', { class: 'muted', text: t.consider }), h('span', { class: 'rule-ref', text: t.rule })
+        h('p', { text: t.desc }), h('p', { class: 'muted', text: t.consider })
       ]));
     });
     el.appendChild(bt);
