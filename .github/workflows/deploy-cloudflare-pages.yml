@@ -1,0 +1,47 @@
+# 推送或合併到 master 時，自動建置並部署到 Cloudflare Pages（camellia-oil-tw）。
+# 需要的 GitHub 設定：
+#   - Secret   CLOUDFLARE_API_TOKEN ：Cloudflare API 權杖，權限「Account › Cloudflare Pages › Edit」
+#   - Variable CLOUDFLARE_ACCOUNT_ID：Cloudflare 帳戶 ID
+# 也可以在 GitHub 的 Actions 頁面按「Run workflow」手動部署。
+name: Deploy to Cloudflare Pages
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-pages-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run build
+
+      - name: Deploy dist to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4.169.1"
+          command: >-
+            pages deploy dist
+            --project-name=camellia-oil-tw
+            --branch=main
+            --commit-hash=${{ github.sha }}
+            --commit-dirty=true
