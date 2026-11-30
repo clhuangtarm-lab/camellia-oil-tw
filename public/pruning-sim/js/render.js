@@ -351,9 +351,9 @@
         if (i % 100 === 0 && i > 0) { ctx.textAlign = 'right'; ctx.fillText(i / 100 + ' m', 27, y); }
       }
       ctx.setLineDash([6, 4]); ctx.lineWidth = 1;
-      [[yE, col.ok, P.height.easy.value + ' 人工採收便利'], [yT, col.oil, P.height.target.value + ' 建議管理高度上緣'], [yD, col.warn, P.height.difficult.value + ' 建議評估矮化']].forEach(function (L) {
+      [[yE, col.ok, P.height.easy.value + ' 人工採收便利'], [yT, col.oil, P.height.target.value + ' 建議管理高度上緣', col['oil-ink']], [yD, col.warn, P.height.difficult.value + ' 建議評估矮化']].forEach(function (L) {
         ctx.strokeStyle = L[1]; ctx.beginPath(); ctx.moveTo(44, L[0] + 0.5); ctx.lineTo(W, L[0] + 0.5); ctx.stroke();
-        ctx.fillStyle = L[1]; ctx.textAlign = 'right'; ctx.font = '11px ' + col['font-body'];
+        ctx.fillStyle = L[3] || L[1]; ctx.textAlign = 'right'; ctx.font = '11px ' + col['font-body'];
         ctx.fillText(L[2], W - 6, L[0] - 7);
       });
       ctx.setLineDash([]); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';

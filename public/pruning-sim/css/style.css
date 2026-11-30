@@ -1,36 +1,38 @@
 /* Layout: field notebook — canvas stage left, ruled record column right; stacks on phone */
+/* 配色沿用好油品味設計系統（public/assets/site.css）：米白底、油茶綠、茶油黃、茶籽棕、嫩葉綠 */
 :root{
-  --bg:#eef1ea;        /* 帶綠的淺灰，非奶油色 */
-  --surface:#f8faf5;
-  --ink:#1d2a22;       /* 深墨綠 */
-  --muted:#5b6b60;
-  --line:#cdd6cb;
-  --leaf:#24533b;      /* 油茶葉 */
-  --leaf-2:#3f7a55;
-  --shoot:#8fbf5a;     /* 新梢 */
-  --bark:#6b4a33;
-  --oil:#c8922a;       /* 茶籽油金：唯一強調色 */
-  --oil-ink:#7a5410;
-  --petal:#ffffff; --stamen:#f2c230;
-  --fruit:#8a5a3c;
-  --warn:#c4472d;      /* 橘紅：提示枝、警示 */
-  --ok:#3d8a5a;
-  --sky:#e3ebe4; --soil:#d9cbb4;
+  --bg:#FBF7EA;        /* 米白 rice */
+  --surface:#FFFDF6;   /* paper */
+  --ink:#2A2A22;
+  --muted:#5C5648;     /* ink-soft */
+  --line:#E5DEC4;
+  --leaf:#3A5128;      /* 油茶綠 deep：葉色與主要按鈕 */
+  --leaf-2:#4F6B3A;    /* 油茶綠 */
+  --shoot:#8FB069;     /* 嫩葉綠：新梢 */
+  --bark:#7A5638;      /* 茶籽棕 */
+  --oil:#E9B83A;       /* 茶油黃：強調色 */
+  --oil-ink:#7A5638;   /* 黃色底上的文字用茶籽棕 */
+  --petal:#ffffff; --stamen:#E9B83A;
+  --fruit:#7A5638;
+  --warn:#B5532F;      /* 提示枝、警示（僅小面積使用） */
+  --ok:#5E8A3A;
+  --sky:#F4EED9;       /* rice-2：畫布背景 */
+  --soil:#DCC7A4;
   --on-leaf:#ffffff;
-  --font-display:"LXGW WenKai TC","Noto Serif TC",serif;
-  --font-body:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;
-  --font-data:"IBM Plex Mono",ui-monospace,monospace;
+  --font-display:"Noto Serif TC","Source Han Serif TC","PingFang TC","Songti TC",serif;
+  --font-body:"Noto Sans TC","Source Han Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;
+  --font-data:"JetBrains Mono",Menlo,ui-monospace,monospace;
 }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
-  --bg:#121a15; --surface:#1a241e; --ink:#e4ece5; --muted:#9bab9f; --line:#2c3a31;
-  --leaf:#3f8a5e; --leaf-2:#5fa577; --shoot:#a6d474; --bark:#a07858;
-  --oil:#e0aa45; --oil-ink:#f3cf86; --petal:#f4f4ee; --stamen:#f2c230; --fruit:#b07a55;
-  --warn:#ec6a4c; --ok:#5fb47e; --sky:#18241d; --soil:#2e2820; --on-leaf:#08150d; color-scheme:dark }}
+  --bg:#1C1D16; --surface:#24261D; --ink:#EFE9D6; --muted:#B3AA94; --line:#3A3A2E;
+  --leaf:#8FB069; --leaf-2:#A9C688; --shoot:#C7D8A3; --bark:#B58A66;
+  --oil:#E9B83A; --oil-ink:#F5DA86; --petal:#F7F3E6; --stamen:#E9B83A; --fruit:#B58A66;
+  --warn:#E07A55; --ok:#8FB069; --sky:#202219; --soil:#3A3226; --on-leaf:#1C1D16; color-scheme:dark }}
 :root[data-theme="dark"]{
-  --bg:#121a15; --surface:#1a241e; --ink:#e4ece5; --muted:#9bab9f; --line:#2c3a31;
-  --leaf:#3f8a5e; --leaf-2:#5fa577; --shoot:#a6d474; --bark:#a07858;
-  --oil:#e0aa45; --oil-ink:#f3cf86; --petal:#f4f4ee; --stamen:#f2c230; --fruit:#b07a55;
-  --warn:#ec6a4c; --ok:#5fb47e; --sky:#18241d; --soil:#2e2820; --on-leaf:#08150d; color-scheme:dark }
+  --bg:#1C1D16; --surface:#24261D; --ink:#EFE9D6; --muted:#B3AA94; --line:#3A3A2E;
+  --leaf:#8FB069; --leaf-2:#A9C688; --shoot:#C7D8A3; --bark:#B58A66;
+  --oil:#E9B83A; --oil-ink:#F5DA86; --petal:#F7F3E6; --stamen:#E9B83A; --fruit:#B58A66;
+  --warn:#E07A55; --ok:#8FB069; --sky:#202219; --soil:#3A3226; --on-leaf:#1C1D16; color-scheme:dark }
 
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
@@ -236,6 +238,8 @@ button{font:inherit;color:inherit}
 .plain{padding-left:20px}
 
 .foot{border-top:1px solid var(--line);padding:16px 0 28px;background:var(--surface)}
+.foot-site{color:var(--leaf-2);font-weight:500;text-decoration:none}
+.foot-site:hover{text-decoration:underline}
 
 /* 手機與窄螢幕 */
 @media (max-width:899px){
