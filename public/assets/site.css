@@ -104,6 +104,13 @@ p{ margin: 0 0 1em; text-wrap: pretty; }
 .nav a.active{ background: var(--green); color: #fff; }
 .nav a.active:hover{ background: var(--green-deep); color: #fff; }
 
+/* 選單項目不換行；中等寬度縮小間距，避免 8 個項目擠成兩行 */
+.nav a{ white-space: nowrap; }
+@media (max-width: 1240px){
+  .nav{ gap: 0; }
+  .nav a{ padding: 8px 9px; font-size: 14px; }
+}
+
 .nav-toggle{
   display: none;
   width: 40px; height: 40px; border: none; background: transparent;
@@ -111,7 +118,7 @@ p{ margin: 0 0 1em; text-wrap: pretty; }
 }
 .nav-toggle svg{ width: 24px; height: 24px; }
 
-@media (max-width: 920px){
+@media (max-width: 1040px){
   .nav-toggle{ display: block; }
   .nav{
     position: absolute; top: 76px; right: 12px; left: 12px;

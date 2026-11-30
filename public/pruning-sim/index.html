@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>油茶五年計畫</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4F6B3A">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<meta name="description" content="油茶整枝修剪與五年生長模擬：冬天替油茶剪枝，推進一年，觀察春梢、樹冠、開花與採收的變化。數值為教育用相對指數。">
+<meta property="og:title" content="油茶五年計畫｜好油品味">
+<meta property="og:description" content="冬天修剪，看油茶怎麼回應。四種情境、五個冬天的油茶修剪模擬。">
+<meta property="og:image" content="https://camellia-oil-tw.pages.dev/images/pruning-sim/preview.jpg">
+</head>
+<body>
+<div id="app" data-phase="home">
+  <canvas id="stage" role="img" aria-label="油茶園與油茶樹。點選枝條可修剪。"></canvas>
+
+  <section id="screen-home" class="screen open" hidden></section>
+
+  <section id="screen-field" class="screen field" hidden>
+    <div class="hud-tl">
+      <div id="hud-year" class="year-big">第 1 年 · 冬</div>
+      <div id="hud-dots" class="dots" role="img" aria-label="五個冬天的進度"></div>
+    </div>
+    <button type="button" id="ring" class="ring" data-tier="low" aria-label="修剪量">
+      <svg viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="22" class="ring-bg"/><circle id="ring-prev" cx="28" cy="28" r="22" class="ring-prev" transform="rotate(-90 28 28)"/><circle id="ring-fill" cx="28" cy="28" r="22" class="ring-fill" transform="rotate(-90 28 28)"/></svg>
+      <span id="ring-pct" class="ring-pct num">0%</span>
+    </button>
+    <div id="ring-note" class="ring-note" hidden></div>
+
+    <div id="counters" class="counters" hidden>
+      <span class="cnt" id="cnt-fruit">茶果 <b class="num">0</b></span>
+      <span class="cnt" id="cnt-flower">花 <b class="num">0</b></span>
+    </div>
+    <div id="timeline" class="timeline" hidden>
+      <ol class="tl-nodes"><li data-i="0">春梢</li><li data-i="1">花芽</li><li data-i="2">採收</li><li data-i="3">開花</li></ol>
+      <div class="tl-track"><i id="tl-fill"></i></div>
+      <div id="tl-desc" class="tl-desc"></div>
+    </div>
+    <div id="moment" class="moment" hidden></div>
+    <div id="bubble" class="bubble" hidden></div>
+    <div id="coach" class="coach" hidden>
+      <div class="coach-text"><span id="coach-text"></span><button type="button" id="coach-skip" class="linkish">跳過教學</button></div>
+    </div>
+    <div id="finger" class="finger" hidden></div>
+
+    <button type="button" id="cut-fab" class="cut-fab" hidden aria-label="剪下選取的枝條">剪</button>
+    <div id="hud-bar" class="hud-bar">
+      <button type="button" class="btn" id="btn-undo">復原</button>
+      <button type="button" class="btn primary" id="btn-advance">過一年 ▶</button>
+    </div>
+    <div id="hud-br" class="hud-br">
+      <button type="button" class="chip-btn" id="btn-height" aria-pressed="false">量高度</button>
+      <button type="button" class="chip-btn" id="btn-light" aria-pressed="false">光照</button>
+    </div>
+    <div id="speed" class="speed" hidden>
+      <button type="button" data-sp="slow" aria-pressed="false">慢</button><button type="button" data-sp="mid" aria-pressed="true">中</button><button type="button" data-sp="fast" aria-pressed="false">快</button><button type="button" id="btn-skip" class="skip">略過</button>
+    </div>
+  </section>
+
+  <div id="topright" class="topright" hidden>
+    <button type="button" id="btn-sound" class="round-btn" aria-label="聲音"></button>
+    <button type="button" id="btn-menu" class="round-btn" aria-label="選單">☰</button>
+  </div>
+
+  <div id="card-root" hidden></div>
+  <section id="screen-review" class="screen review" hidden></section>
+  <div id="menu" class="menu" hidden></div>
+
+  <section id="screen-guide" class="screen sheet prose" hidden>
+    <div class="sheet-bar"><a class="btn sheet-back" href="#field" data-back>← 回到遊戲</a></div>
+    <div class="sheet-body wrap" id="guide-body"></div>
+  </section>
+  <section id="screen-notes" class="screen sheet prose" hidden>
+    <div class="sheet-bar"><a class="btn sheet-back" href="#field" data-back>← 回到遊戲</a></div>
+    <div class="sheet-body wrap" id="notes-body"></div>
+  </section>
+</div>
+
+<script src="js/rng.js"></script>
+<script src="js/tree.js"></script>
+<script src="js/scenarios.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/metrics.js"></script>
+<script src="js/render.js"></script>
+<script src="js/export.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

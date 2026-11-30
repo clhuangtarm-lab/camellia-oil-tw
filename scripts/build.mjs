@@ -422,7 +422,10 @@ function buildSeoFiles() {
     const file = path.join(DIST, rel);
     let html = fs.readFileSync(file, 'utf8');
     // Cloudflare Pages 會把 /xxx.html 以 308 轉到 /xxx，所以 canonical 與 sitemap 用不含 .html 的最終網址。
-    const url = rel === 'index.html' ? `${SITE_URL}/` : `${SITE_URL}/${rel.replace(/\.html$/, '')}`;
+    // 子資料夾的 index.html（例如 pruning-sim/index.html）以資料夾網址 /pruning-sim/ 為準。
+    const url = rel === 'index.html' ? `${SITE_URL}/`
+      : rel.endsWith('/index.html') ? `${SITE_URL}/${rel.slice(0, -'index.html'.length)}`
+      : `${SITE_URL}/${rel.replace(/\.html$/, '')}`;
     urls.push(url);
     if (!/rel="canonical"/.test(html)) {
       const tags = `<link rel="canonical" href="${url}" />\n` +

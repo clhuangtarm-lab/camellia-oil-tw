@@ -16,5 +16,8 @@ desktop.ini
 pic/
 機能性/
 
+# 模擬器截圖輸出
+pruning-sim/shots/
+
 # 內容資料庫 Excel（只留本機）
 /*.xlsx

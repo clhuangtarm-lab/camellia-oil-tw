@@ -1,0 +1,1945 @@
+{
+  "meta": {
+    "name": "油茶生長與整枝修剪模擬規則資料庫",
+    "version": "0.2-prototype",
+    "updated": "2026-11-30",
+    "status": "未經專家審定。A 層為臺灣官方／推廣資料；B 層為研究證據（多為大果油茶，物種與試驗條件已註明）；C 層為原型假設值，僅供原型測試，不得視為實測結果。",
+    "disclaimer": "本網站的數值是依油茶生理與栽培資料建立的教育用模擬結果，以相對指數呈現，不代表實際油茶園的產量或收益。實際管理請依立地條件、品系、樹勢，並諮詢農業改良場或專家。",
+    "levels": {
+      "A": "技術知識：臺灣官方栽培指引、農業試驗及推廣資料，作為主要教學依據",
+      "B": "研究證據：國內外油茶生理及栽培研究，保留物種、品種及試驗條件",
+      "C": "模擬假設：生長演算法、評分權重、修剪反應係數，可供原型測試，不得視為實測結果"
+    }
+  },
+  "sources": [
+    {
+      "id": "S01",
+      "level": "A",
+      "title": "2023 油茶栽培管理與利用手冊",
+      "publisher": "社團法人台灣農業科技資源運籌管理學會",
+      "year": 2024,
+      "url": "https://tarm.vcom.tw/archive/image/MjAyNDA2MDPmsrnojLbmoL3ln7nnrqHnkIbmiYvlhoouMDM2NjYwNDU1.pdf",
+      "use": "核心知識庫：第三章栽培管理、低產油茶園改造"
+    },
+    {
+      "id": "S02",
+      "level": "A",
+      "title": "油茶栽培管理與利用手冊（林業叢刊第253號）",
+      "publisher": "林業試驗所",
+      "year": 2013,
+      "url": "https://kmweb.moa.gov.tw/theme_data.php?id=1182&theme=agri_book",
+      "use": "種原、生育特性、苗木培育、栽培管理基礎"
+    },
+    {
+      "id": "S03",
+      "level": "A",
+      "title": "油茶主題館－油茶園建置與管理",
+      "publisher": "農業知識入口網",
+      "url": "https://kmweb.moa.gov.tw/subject/subject.php?id=35145",
+      "use": "主枝配置、整枝方式、種植密度"
+    },
+    {
+      "id": "S04",
+      "level": "A",
+      "title": "油茶良好農業規範 TGAP",
+      "publisher": "農糧署",
+      "url": "https://www.afa.gov.tw/cht/index.php?act=download&ids=34677",
+      "use": "年度栽培管理作業曆"
+    },
+    {
+      "id": "S05",
+      "level": "A",
+      "title": "油茶樹生理特性－抽梢",
+      "publisher": "農業知識入口網",
+      "url": "https://kmweb.moa.gov.tw/subject/subject.php?id=40365",
+      "use": "春梢、夏梢、花芽分化、果實發育"
+    },
+    {
+      "id": "S06",
+      "level": "A",
+      "title": "低產油茶園改善",
+      "publisher": "花蓮區農業改良場",
+      "url": "https://kmweb.moa.gov.tw/knowledgebase.php?id=354000",
+      "use": "老樹矮化、疏伐、修剪順序"
+    },
+    {
+      "id": "S07",
+      "level": "A",
+      "title": "油茶肥培管理",
+      "publisher": "農業知識入口網",
+      "url": "https://kmweb.moa.gov.tw/theme_data.php?id=54428&sub_theme=variety&theme=news",
+      "use": "生育階段、光照及肥培"
+    },
+    {
+      "id": "S08",
+      "level": "A",
+      "title": "油茶主題館－病蟲害栽培管理",
+      "publisher": "農業知識入口網",
+      "url": "https://kmweb.moa.gov.tw/subject/subject.php?id=35176",
+      "use": "枝葉密度與病蟲害管理"
+    },
+    {
+      "id": "S09",
+      "level": "A",
+      "title": "油茶豐產栽培技術",
+      "publisher": "農業技術交易服務網",
+      "url": "https://tatm.moa.gov.tw/Home/TechTranData.aspx?attno=1348&tecno=2550",
+      "use": "豐產管理、整枝、採收效率"
+    },
+    {
+      "id": "S10",
+      "level": "A",
+      "title": "花蓮卓溪油茶現地觀摩",
+      "publisher": "台灣農業科技資源運籌管理學會",
+      "url": "https://www.tarm.org.tw/news/%E3%80%90%E8%A7%80%E6%91%A9%E6%9C%83%E3%80%91%E8%8A%B1%E8%93%AE%E5%8D%93%E6%BA%AA%E6%B2%B9%E8%8C%B6%E7%8F%BE%E5%9C%B0%E8%A7%80%E6%91%A9%EF%BC%8C%E5%BE%9E%E9%83%A8%E8%90%BD%E5%85%B1%E4%BD%9C%E5%88%B0%E5%8A%A0%E5%B7%A5%E5%93%81%E8%B3%AA%E6%8E%A7%E7%AE%A1",
+      "use": "數十年老樹分年更新與修剪案例"
+    },
+    {
+      "id": "S11",
+      "level": "A",
+      "title": "油茶栽培管理課程－阿步農園",
+      "publisher": "台灣農業科技資源運籌管理學會",
+      "url": "https://www.tarm.org.tw/news/%E6%B2%B9%E8%8C%B6%E6%A0%BD%E5%9F%B9%E7%AE%A1%E7%90%86%E8%AA%B2%E7%A8%8B-%E9%98%BF%E6%AD%A5%E8%BE%B2%E5%9C%92",
+      "use": "實際修剪教學與田間經驗"
+    },
+    {
+      "id": "S12",
+      "level": "B",
+      "title": "油茶樹形對冠層微氣候及果實品質的影響",
+      "year": 2019,
+      "url": "https://doi.org/10.3390/f10070563",
+      "conditions": "特定大果油茶品種；自然開心形與圓頭形比較",
+      "use": "樹冠內外光照差異、內部與下層果實品質"
+    },
+    {
+      "id": "S13",
+      "level": "B",
+      "title": "高光效修剪與覆蓋管理對油茶果實品質及成熟一致性的影響",
+      "year": 2024,
+      "url": "https://doi.org/10.3390/horticulturae10040343",
+      "conditions": "大果油茶",
+      "use": "修剪對內膛光照、果實發育及成熟一致性"
+    },
+    {
+      "id": "S14",
+      "level": "B",
+      "title": "油茶成花啟動與春梢生長的關係",
+      "year": 2022,
+      "url": "https://doi.org/10.13275/j.cnki.lykxyj.2022.03.014",
+      "conditions": "12年生大果油茶「長林53號」",
+      "use": "春梢發育與花芽形成的連動"
+    },
+    {
+      "id": "S15",
+      "level": "B",
+      "title": "油茶果實負載對生長、光合作用及果實品質的影響",
+      "year": 2023,
+      "url": "https://www.sciencedirect.com/science/article/abs/pii/S0304423823002182",
+      "conditions": "大果油茶",
+      "use": "葉果比、養分競爭、大小年"
+    },
+    {
+      "id": "S16",
+      "level": "B",
+      "title": "荷爾蒙與基因調控對油茶花芽形成的影響",
+      "year": 2023,
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10064061/",
+      "conditions": "大果油茶",
+      "use": "花芽分化與生理調控"
+    },
+    {
+      "id": "S17",
+      "level": "A",
+      "title": "油茶落果原因初探",
+      "publisher": "農業知識入口網",
+      "url": "https://kmweb.moa.gov.tw/redirect_files.php?id=467645&theme=knowledgebase",
+      "use": "授粉失敗、養分競爭、生理落果"
+    },
+    {
+      "id": "S18",
+      "level": "A",
+      "title": "油茶自交不親和性研究",
+      "publisher": "農業知識入口網",
+      "url": "https://kmweb.moa.gov.tw/knowledgebase.php?func=0&id=310498&type=0",
+      "use": "開花數與結果數的差異"
+    },
+    {
+      "id": "S19",
+      "level": "C",
+      "title": "本網站模擬假設",
+      "publisher": "油茶五年計畫原型",
+      "use": "生長演算法、評分權重、修剪反應係數；待專家校準"
+    }
+  ],
+  "techRefs": [
+    {
+      "item": "主幹培養高度",
+      "value": "約 30–50 公分",
+      "source": "S03"
+    },
+    {
+      "item": "幼樹定幹高度",
+      "value": "約 60 公分",
+      "source": "S01"
+    },
+    {
+      "item": "開心形主枝數",
+      "value": "常見 3 個",
+      "source": "S03"
+    },
+    {
+      "item": "三主枝俯視配置",
+      "value": "約 120 度",
+      "source": "S03"
+    },
+    {
+      "item": "圓頭形主枝數",
+      "value": "約 3–5 個",
+      "source": "S03"
+    },
+    {
+      "item": "圓頭形各主枝側枝",
+      "value": "約 3–4 個",
+      "source": "S03"
+    },
+    {
+      "item": "一般行株距",
+      "value": "約 3–4 公尺",
+      "source": "S03"
+    },
+    {
+      "item": "開始開花結果",
+      "value": "管理得宜約第 4–5 年",
+      "source": "S03"
+    },
+    {
+      "item": "老樹修剪順序",
+      "value": "先內再外、先下再上、先大枝再中小枝",
+      "source": "S06"
+    }
+  ],
+  "techRefsNote": "以上數值為初始情境參考，不是唯一正確答案，仍須考量地形、樹勢、苗木與經營目的。",
+  "calendar": {
+    "note": "概略示意。實際生育時間依物種、品系、產區及氣候調整；部分品系花期可延續至翌年。",
+    "source": [
+      "S04",
+      "S05"
+    ],
+    "rows": [
+      {
+        "key": "springShoot",
+        "label": "春梢萌發",
+        "months": [
+          3,
+          4
+        ]
+      },
+      {
+        "key": "summerShoot",
+        "label": "夏梢",
+        "months": [
+          6,
+          7
+        ]
+      },
+      {
+        "key": "budDiff",
+        "label": "花芽分化",
+        "months": [
+          5,
+          6,
+          7,
+          8
+        ]
+      },
+      {
+        "key": "flowering",
+        "label": "開花",
+        "months": [
+          10,
+          11,
+          12,
+          1
+        ]
+      },
+      {
+        "key": "fruitDev",
+        "label": "果實發育（跨年）",
+        "months": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ]
+      },
+      {
+        "key": "harvest",
+        "label": "採收",
+        "months": [
+          10
+        ]
+      },
+      {
+        "key": "prune",
+        "label": "建議修剪期",
+        "months": [
+          11,
+          12,
+          1,
+          2
+        ]
+      }
+    ],
+    "seasonMap": {
+      "winter": "12–2 月",
+      "spring": "3–5 月",
+      "summer": "6–8 月",
+      "autumn": "9–11 月"
+    }
+  },
+  "branchTypes": [
+    {
+      "flag": "waterSprout",
+      "name": "徒長枝",
+      "desc": "生長旺盛、較為直立。",
+      "consider": "成年樹例行修剪時多半不需要；但老樹更新時，位置適當的徒長枝可能是下一代樹冠的骨架，可留養後短截。",
+      "rule": "R08"
+    },
+    {
+      "flag": "crossing",
+      "name": "交叉枝",
+      "desc": "與其他枝條互相遮光或摩擦。",
+      "consider": "比較兩枝的生長方向、受光與結果價值，通常留下方向向外、較健壯的一枝。",
+      "rule": "R10"
+    },
+    {
+      "flag": "inward",
+      "name": "內向枝",
+      "desc": "朝向樹冠內部生長。",
+      "consider": "容易讓內膛過密、採光通風變差。若內膛空缺，短截改向外芽也是一種選擇。",
+      "rule": "R11"
+    },
+    {
+      "flag": "overlap",
+      "name": "重疊枝",
+      "desc": "與相近枝條占據同一空間。",
+      "consider": "依枝條位置與健康選留一枝，避免相互遮蔽。",
+      "rule": "R12"
+    },
+    {
+      "flag": "dead",
+      "name": "枯枝",
+      "desc": "已無活葉。",
+      "consider": "優先去除以維持田間衛生；不會減少活葉量。",
+      "rule": "R07"
+    },
+    {
+      "flag": "weak",
+      "name": "病弱枝",
+      "desc": "葉量少、長期受遮蔭。",
+      "consider": "若改善周圍採光仍有機會恢復；位置不佳者可疏除。",
+      "rule": "R09"
+    },
+    {
+      "flag": "fruiting",
+      "name": "健壯結果枝",
+      "desc": "位置適當、採光良好，帶花芽或果實。",
+      "consider": "結果的主力，避免不必要的修剪。",
+      "rule": "R21"
+    },
+    {
+      "flag": "tooHigh",
+      "name": "過高枝",
+      "desc": "著生位置超過 250 公分。",
+      "consider": "250～300 公分採收逐漸費工；300 公分以上可考慮分年回縮或輔助採收工具。",
+      "rule": "R13"
+    }
+  ],
+  "rules": [
+    {
+      "id": "R01",
+      "level": "A",
+      "topic": "定植",
+      "trigger": "新植幼樹",
+      "response": "以培養骨架為主，初期避免過度修剪，保留足夠葉量供根系與樹體生長。",
+      "sources": [
+        "S01",
+        "S03"
+      ]
+    },
+    {
+      "id": "R02",
+      "level": "A",
+      "topic": "定幹",
+      "trigger": "幼樹主幹約 60 公分",
+      "response": "提示在主幹 30–50 公分範圍選留方位適當、健壯的主枝。",
+      "sources": [
+        "S01",
+        "S03"
+      ]
+    },
+    {
+      "id": "R03",
+      "level": "A",
+      "topic": "樹形",
+      "trigger": "選擇自然圓頭形",
+      "response": "以 3–5 個主枝向外開展，各主枝配 3–4 個側枝，注意內膛採光。",
+      "sources": [
+        "S03"
+      ]
+    },
+    {
+      "id": "R04",
+      "level": "A",
+      "topic": "樹形",
+      "trigger": "培養三主枝開心形",
+      "response": "以俯視圖呈現主枝方位，理想約間隔 120 度；中央保留空間有助內部受光。",
+      "sources": [
+        "S03"
+      ]
+    },
+    {
+      "id": "R05",
+      "level": "C",
+      "topic": "主枝角度",
+      "trigger": "主枝仰角過大（近直立）",
+      "response": "頂端優勢強、樹冠易往上竄，提示主枝宜向外開張。",
+      "sources": [
+        "S19"
+      ]
+    },
+    {
+      "id": "R06",
+      "level": "A",
+      "topic": "幼樹",
+      "trigger": "幼樹同一高度輪生多個主枝候選",
+      "response": "提示錯開高度選留，避免同一處分叉造成結構弱點。",
+      "sources": [
+        "S01"
+      ]
+    },
+    {
+      "id": "R07",
+      "level": "A",
+      "topic": "衛生",
+      "trigger": "剪除枯枝",
+      "response": "減少枝條數，但不計入活葉面積損失；病蟲害風險下降。",
+      "sources": [
+        "S01",
+        "S08"
+      ]
+    },
+    {
+      "id": "R08",
+      "level": "A",
+      "topic": "徒長枝",
+      "trigger": "遇到徒長枝",
+      "response": "依位置與樹形更新需求判斷疏除、短截或留養。提示框為橘紅色虛線，代表待評估，不代表必須剪除。",
+      "sources": [
+        "S01",
+        "S06"
+      ]
+    },
+    {
+      "id": "R09",
+      "level": "A",
+      "topic": "病弱枝",
+      "trigger": "連續遮蔭的弱枝",
+      "response": "顯示受光不足的原因；改善上方遮蔭後可恢復，位置不佳者可疏除。",
+      "sources": [
+        "S01",
+        "S08"
+      ]
+    },
+    {
+      "id": "R10",
+      "level": "A",
+      "topic": "交叉枝",
+      "trigger": "遇到交纏枝",
+      "response": "比較兩枝的受光、結果與骨架價值，選留其一。",
+      "sources": [
+        "S01"
+      ]
+    },
+    {
+      "id": "R11",
+      "level": "A",
+      "topic": "內向枝",
+      "trigger": "枝條朝樹冠內生長",
+      "response": "提示內膛過密風險，可疏除或短截至外向芽。",
+      "sources": [
+        "S01"
+      ]
+    },
+    {
+      "id": "R12",
+      "level": "A",
+      "topic": "重疊枝",
+      "trigger": "枝條上下重疊",
+      "response": "依位置選留，避免相互遮蔽。",
+      "sources": [
+        "S01"
+      ]
+    },
+    {
+      "id": "R13",
+      "level": "A",
+      "topic": "老樹",
+      "trigger": "樹高或果實位置超過 250 公分",
+      "response": "250～300 公分提示採收便利性下降；300 公分以上提示評估分年矮化及輔助採收工具。",
+      "sources": [
+        "S06",
+        "S10"
+      ]
+    },
+    {
+      "id": "R14",
+      "level": "A",
+      "topic": "老樹",
+      "trigger": "低產老樹改造",
+      "response": "修剪順序：先內再外、先下再上、先大枝再中小枝。",
+      "sources": [
+        "S06"
+      ]
+    },
+    {
+      "id": "R15",
+      "level": "B",
+      "topic": "生理",
+      "trigger": "直立枝",
+      "response": "頂端優勢使直立枝生長勢強、偏營養生長，花芽較少。",
+      "sources": [
+        "S16"
+      ]
+    },
+    {
+      "id": "R16",
+      "level": "A",
+      "topic": "生理",
+      "trigger": "春季",
+      "response": "春梢萌發，是當年主要的新梢。",
+      "sources": [
+        "S05"
+      ]
+    },
+    {
+      "id": "R17",
+      "level": "A",
+      "topic": "生理",
+      "trigger": "夏季",
+      "response": "夏梢延長、樹冠葉量達高峰，內膛受光最差的時候。",
+      "sources": [
+        "S05"
+      ]
+    },
+    {
+      "id": "R18",
+      "level": "B",
+      "topic": "光照",
+      "trigger": "樹冠鬱閉",
+      "response": "內部與下層受光下降，影響果實品質與成熟一致性。",
+      "sources": [
+        "S12",
+        "S13"
+      ]
+    },
+    {
+      "id": "R19",
+      "level": "B",
+      "topic": "花芽",
+      "trigger": "春梢發育",
+      "response": "健壯、受光良好、長勢中庸的春梢建立潛在花芽。",
+      "sources": [
+        "S14",
+        "S05"
+      ]
+    },
+    {
+      "id": "R20",
+      "level": "A",
+      "topic": "花果",
+      "trigger": "秋季採收",
+      "response": "秋季同時有成熟果實與新一季花朵；採收時保留次年度的花與幼果批次。",
+      "sources": [
+        "S05"
+      ]
+    },
+    {
+      "id": "R21",
+      "level": "A",
+      "topic": "結果枝",
+      "trigger": "健壯結果枝",
+      "response": "提示保留，剪除會直接減少明年花果。",
+      "sources": [
+        "S01"
+      ]
+    },
+    {
+      "id": "R22",
+      "level": "A",
+      "topic": "疏剪",
+      "trigger": "從基部剪除枝條",
+      "response": "移除整枝與其分枝，切口不萌發新梢，周圍枝條受光改善。",
+      "sources": [
+        "S01"
+      ]
+    },
+    {
+      "id": "R23",
+      "level": "A",
+      "topic": "短截",
+      "trigger": "從枝條中段剪斷",
+      "response": "移除切口外枝段，保留切口下芽點，春季切口下萌發 2–3 根新梢。",
+      "sources": [
+        "S01"
+      ]
+    },
+    {
+      "id": "R24",
+      "level": "C",
+      "topic": "短截",
+      "trigger": "短截過多",
+      "response": "切口大量萌發新梢，隔年樹冠更密。",
+      "sources": [
+        "S19"
+      ]
+    },
+    {
+      "id": "R25",
+      "level": "C",
+      "topic": "短截",
+      "trigger": "單一冬季短截次數多",
+      "response": "徒長枝增加。",
+      "sources": [
+        "S19"
+      ]
+    },
+    {
+      "id": "R26",
+      "level": "C",
+      "topic": "新梢",
+      "trigger": "新梢生長量",
+      "response": "與生長勢和受光成正比。",
+      "sources": [
+        "S19"
+      ]
+    },
+    {
+      "id": "R27",
+      "level": "A",
+      "topic": "採收",
+      "trigger": "果實成熟",
+      "response": "依花芽與果實的實際著生高度評估採收便利性；200 公分以下最便利，200～250 公分為建議管理範圍。",
+      "sources": [
+        "S09"
+      ]
+    },
+    {
+      "id": "R28",
+      "level": "A",
+      "topic": "結實",
+      "trigger": "開花",
+      "response": "依授粉條件與養分評估結果潛力；油茶有自交不親和性，開花數不等於結果數。",
+      "sources": [
+        "S17",
+        "S18"
+      ]
+    },
+    {
+      "id": "R29",
+      "level": "B",
+      "topic": "遮蔭",
+      "trigger": "長期低光",
+      "response": "枝條轉弱、落葉，最後枯死，內膛逐漸空洞。",
+      "sources": [
+        "S12"
+      ]
+    },
+    {
+      "id": "R30",
+      "level": "B",
+      "topic": "大小年",
+      "trigger": "掛果量過大",
+      "response": "養分競爭使隔年花芽減少，形成大小年。",
+      "sources": [
+        "S15"
+      ]
+    },
+    {
+      "id": "R31",
+      "level": "A",
+      "topic": "病蟲害",
+      "trigger": "樹冠密、通風差",
+      "response": "病蟲害風險上升。",
+      "sources": [
+        "S08"
+      ]
+    },
+    {
+      "id": "R32",
+      "level": "A",
+      "topic": "種植密度",
+      "trigger": "冠幅超過株距",
+      "response": "提示相鄰植株交疊，需控制冠幅或疏伐（後續版本）。",
+      "sources": [
+        "S03"
+      ]
+    },
+    {
+      "id": "R33",
+      "level": "B",
+      "topic": "修剪強度",
+      "trigger": "活葉面積損失達 12.5%",
+      "response": "即時預測條顯示風險分級（較低／需留意／較高／高），只提醒不禁止。",
+      "sources": [
+        "S19"
+      ]
+    },
+    {
+      "id": "R34",
+      "level": "B",
+      "topic": "重剪",
+      "trigger": "活葉面積損失達 25% 以上",
+      "response": "提醒可能影響樹勢及結果：隔年營養生長旺、徒長枝增加、花芽減少；50% 以上另提醒樹勢恢復風險。仍允許操作。",
+      "sources": [
+        "S19",
+        "S06"
+      ]
+    },
+    {
+      "id": "R35",
+      "level": "C",
+      "topic": "評估",
+      "trigger": "每年秋末",
+      "response": "顯示 10 項相對指標與前一年比較。",
+      "sources": [
+        "S19"
+      ]
+    },
+    {
+      "id": "R36",
+      "level": "C",
+      "topic": "評估",
+      "trigger": "第五年秋末",
+      "response": "依五年表現給總評，附可改進方向。",
+      "sources": [
+        "S19"
+      ]
+    },
+    {
+      "id": "R37",
+      "level": "C",
+      "topic": "比較",
+      "trigger": "重新模擬",
+      "response": "維持相同初始樹與天氣，比較不同管理決策。",
+      "sources": [
+        "S19"
+      ]
+    },
+    {
+      "id": "R38",
+      "level": "C",
+      "topic": "物種",
+      "trigger": "切換大果／小果油茶",
+      "response": "不直接沿用其他物種的定量參數；v0.1 小果油茶僅顯示提示，仍使用大果參數。",
+      "sources": [
+        "S19"
+      ]
+    }
+  ],
+  "parameters": {
+    "cut.thinMaxT": {
+      "value": 0.12,
+      "unit": "比例",
+      "level": "C",
+      "status": "介面設定",
+      "desc": "點擊位置小於此比例視為從基部疏剪"
+    },
+    "leafLoss.warning": {
+      "value": 0.125,
+      "unit": "活葉面積損失比例",
+      "level": "B",
+      "status": "暫定教育模擬參數",
+      "evidence": "國外油茶研究參考（出處待補）",
+      "desc": "leaf_loss_warning：達此比例起提醒保留足夠葉量"
+    },
+    "leafLoss.highRisk": {
+      "value": 0.25,
+      "unit": "活葉面積損失比例",
+      "level": "B",
+      "status": "暫定教育模擬參數",
+      "evidence": "國外油茶研究參考（出處待補）；取代原「單一冬季修剪上限 25%」",
+      "desc": "leaf_loss_high_risk：達此比例起提醒可能影響樹勢及結果；隔年徒長枝、花芽減少等重剪反應由此起算"
+    },
+    "leafLoss.severe": {
+      "value": 0.5,
+      "unit": "活葉面積損失比例",
+      "level": "B",
+      "status": "暫定教育模擬參數",
+      "evidence": "國外油茶研究參考（出處待補）",
+      "desc": "leaf_loss_severe_risk：達此比例起提醒大量葉量損失及樹勢恢復風險"
+    },
+    "prune.hardRecoveryYears": {
+      "value": null,
+      "unit": "年",
+      "level": "C",
+      "status": "待補充研究",
+      "evidence": "依更新方式另行設定",
+      "desc": "hard_pruning_recovery_years：重度修剪後樹勢恢復年數；v0.1 不使用，只在介面說明"
+    },
+    "prune.goodMin": {
+      "value": 0.08,
+      "unit": "葉量比例",
+      "level": "C",
+      "status": "待校準",
+      "desc": "一般修剪（routine 模式）建議修剪量下限，低於此視為內膛可能持續鬱閉"
+    },
+    "prune.headingManyCount": {
+      "value": 4,
+      "unit": "次",
+      "level": "C",
+      "status": "待校準",
+      "desc": "單一冬季短截達此次數即額外增加徒長枝"
+    },
+    "shoot.terminalProb": {
+      "value": 0.85,
+      "unit": "機率",
+      "level": "C",
+      "status": "待校準",
+      "desc": "健康枝頂芽萌發春梢機率"
+    },
+    "shoot.lateralProb": {
+      "value": 0.35,
+      "unit": "機率",
+      "level": "C",
+      "status": "待校準",
+      "desc": "側芽萌發側梢機率"
+    },
+    "shoot.afterHeading": {
+      "value": 2.5,
+      "unit": "根",
+      "level": "C",
+      "status": "待校準",
+      "desc": "短截後切口下萌發新梢數（平均）"
+    },
+    "shoot.baseLen": {
+      "value": 18,
+      "unit": "公分",
+      "level": "C",
+      "status": "待校準",
+      "desc": "春梢基準長度"
+    },
+    "shoot.summerGrowth": {
+      "value": 0.35,
+      "unit": "比例",
+      "level": "C",
+      "status": "待校準",
+      "desc": "夏季新梢再延長比例"
+    },
+    "waterSprout.minLen": {
+      "value": 40,
+      "unit": "公分",
+      "level": "C",
+      "status": "待校準",
+      "desc": "判定為徒長枝的當年最小長度"
+    },
+    "waterSprout.len": {
+      "value": 60,
+      "unit": "公分",
+      "level": "C",
+      "status": "待校準",
+      "desc": "徒長枝春季長度"
+    },
+    "waterSprout.perExcess": {
+      "value": 30,
+      "unit": "根/超量比例",
+      "level": "C",
+      "status": "待校準",
+      "desc": "每超過上限 1.0 比例產生的徒長枝數（再乘樹體規模）"
+    },
+    "light.k": {
+      "value": 0.9,
+      "unit": "",
+      "level": "C",
+      "status": "待校準",
+      "desc": "樹冠消光係數"
+    },
+    "shade.weakLight": {
+      "value": 0.25,
+      "unit": "受光 0–1",
+      "level": "C",
+      "status": "待校準",
+      "desc": "低於此受光視為遮蔭"
+    },
+    "shade.deadYears": {
+      "value": 3,
+      "unit": "年",
+      "level": "C",
+      "status": "待校準",
+      "desc": "連續遮蔭達此年數枝條枯死"
+    },
+    "flowerBud.lightMin": {
+      "value": 0.45,
+      "unit": "受光 0–1",
+      "level": "C",
+      "status": "待校準",
+      "desc": "春梢形成花芽的最低受光"
+    },
+    "flowerBud.perShoot": {
+      "value": 3,
+      "unit": "個",
+      "level": "C",
+      "status": "待校準",
+      "desc": "條件良好春梢的花芽數上限"
+    },
+    "flowerBud.heavyPruneFactor": {
+      "value": 0.6,
+      "unit": "倍",
+      "level": "C",
+      "status": "待校準",
+      "desc": "重剪後隔年花芽形成倍率"
+    },
+    "pollination.rate": {
+      "value": 0.3,
+      "unit": "比例",
+      "level": "C",
+      "status": "待校準",
+      "desc": "開花至結實比例（自交不親和、授粉條件）"
+    },
+    "load.leafPerFruit": {
+      "value": 2.0,
+      "unit": "葉量/果",
+      "level": "C",
+      "status": "待校準",
+      "desc": "維持果實發育所需葉量"
+    },
+    "load.balance": {
+      "value": 0.4,
+      "unit": "果/葉量",
+      "level": "C",
+      "status": "待校準",
+      "desc": "不影響隔年花芽的掛果比"
+    },
+    "load.penalty": {
+      "value": 1.5,
+      "unit": "",
+      "level": "C",
+      "status": "待校準",
+      "desc": "超量掛果抑制花芽的強度（大小年）"
+    },
+    "height.easy": {
+      "value": 200,
+      "unit": "公分",
+      "level": "A",
+      "status": "模擬設計",
+      "evidence": "依國內資料延伸，尚無實測採收效率曲線",
+      "desc": "200 公分以下：人工採收便利"
+    },
+    "height.target": {
+      "value": 250,
+      "unit": "公分",
+      "level": "A",
+      "status": "技術參考",
+      "evidence": "臺灣栽培指引及專家建議（target_tree_height_cm 200～250）",
+      "desc": "200～250 公分：符合國內專家建議的管理高度範圍；作為樹高管理目標"
+    },
+    "height.difficult": {
+      "value": 300,
+      "unit": "公分",
+      "level": "A",
+      "status": "模擬設計",
+      "evidence": "臺灣農友實務案例（harvest_difficulty_height_cm）",
+      "desc": "250～300 公分採收便利性逐漸下降；300 公分以上提示評估矮化及輔助採收工具"
+    },
+    "vigor.heavyPruneBoost": {
+      "value": 1.15,
+      "unit": "倍",
+      "level": "C",
+      "status": "待校準",
+      "desc": "重剪後隔年生長勢倍率"
+    },
+    "trunk.heightMin": {
+      "value": 30,
+      "unit": "公分",
+      "level": "A",
+      "status": "技術參考",
+      "desc": "主幹培養高度下限",
+      "source": "S03"
+    },
+    "trunk.heightMax": {
+      "value": 50,
+      "unit": "公分",
+      "level": "A",
+      "status": "技術參考",
+      "desc": "主幹培養高度上限",
+      "source": "S03"
+    },
+    "scaffold.openCount": {
+      "value": 3,
+      "unit": "個",
+      "level": "A",
+      "status": "技術參考",
+      "desc": "開心形主枝數",
+      "source": "S03"
+    },
+    "scaffold.openSpacing": {
+      "value": 120,
+      "unit": "度",
+      "level": "A",
+      "status": "技術參考",
+      "desc": "三主枝俯視間隔",
+      "source": "S03"
+    }
+  },
+  "algo": {
+    "algo.leafLen": {
+      "value": 15,
+      "unit": "公分",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "葉量 1 單位對應的枝梢長度"
+    },
+    "algo.vigorBase": {
+      "value": 0.7,
+      "unit": "",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "生長勢基礎（水平枝）"
+    },
+    "algo.vigorElev": {
+      "value": 0.5,
+      "unit": "",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "仰角對生長勢的加成（頂端優勢，R15）"
+    },
+    "algo.vigorMax": {
+      "value": 1.5,
+      "unit": "",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "生長勢上限"
+    },
+    "algo.weakVigor": {
+      "value": 0.5,
+      "unit": "倍",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "病弱枝生長勢倍率"
+    },
+    "algo.severeVigor": {
+      "value": 0.85,
+      "unit": "倍",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "活葉損失達 severe 時次年生長勢倍率（v0.2）"
+    },
+    "algo.waterVigor": {
+      "value": 1.3,
+      "unit": "",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "徒長枝生長勢"
+    },
+    "algo.lenJitter": {
+      "value": [
+        0.8,
+        1.2
+      ],
+      "unit": "倍",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "新梢長度隨機範圍"
+    },
+    "algo.lenLightBase": {
+      "value": 0.6,
+      "unit": "",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "新梢長度受光係數（基礎）"
+    },
+    "algo.lenLightGain": {
+      "value": 0.8,
+      "unit": "",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "新梢長度受光係數（隨受光增加）"
+    },
+    "algo.shootOrder": {
+      "value": 3,
+      "unit": "",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "枝梢的最小階次"
+    },
+    "algo.minDia": {
+      "value": 0.4,
+      "unit": "公分",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "新梢最小直徑"
+    },
+    "algo.diaRatio": {
+      "value": 0.6,
+      "unit": "倍",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "新梢直徑與母枝比"
+    },
+    "algo.headSpread": {
+      "value": 1,
+      "unit": "根",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "短截後新梢數的上下浮動"
+    },
+    "algo.headT": {
+      "value": [
+        0.75,
+        1
+      ],
+      "unit": "比例",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "短截切口下萌芽位置範圍"
+    },
+    "algo.headElev": {
+      "value": 15,
+      "unit": "度",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "短截新梢仰角浮動"
+    },
+    "algo.headAzim": {
+      "value": 40,
+      "unit": "度",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "短截新梢方位分散"
+    },
+    "algo.terminalT": {
+      "value": 0.85,
+      "unit": "比例",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "此位置以外的子枝視為頂梢"
+    },
+    "algo.lightSat": {
+      "value": 0.6,
+      "unit": "受光 0–1",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "受光達此值時萌芽不再受光限制"
+    },
+    "algo.termElev": {
+      "value": 10,
+      "unit": "度",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "頂梢仰角浮動"
+    },
+    "algo.droop": {
+      "value": 3,
+      "unit": "度",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "枝梢逐年略為下垂"
+    },
+    "algo.minElev": {
+      "value": 30,
+      "unit": "度",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "仰角下限（向下）"
+    },
+    "algo.termAzim": {
+      "value": 12,
+      "unit": "度",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "頂梢方位浮動"
+    },
+    "algo.lateralLight": {
+      "value": 0.35,
+      "unit": "受光 0–1",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "側芽萌發所需最低受光"
+    },
+    "algo.lateralMaxAge": {
+      "value": 3,
+      "unit": "年",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "超過此枝齡不再萌發側梢"
+    },
+    "algo.maxKids": {
+      "value": 5,
+      "unit": "根",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "單一枝條的子枝數上限"
+    },
+    "algo.lateralAzim": {
+      "value": [
+        30,
+        70
+      ],
+      "unit": "度",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "側梢與母枝的方位差"
+    },
+    "algo.lateralElev": {
+      "value": [
+        -15,
+        25
+      ],
+      "unit": "度",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "側梢仰角相對母枝"
+    },
+    "algo.lateralT": {
+      "value": [
+        0.4,
+        0.95
+      ],
+      "unit": "比例",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "側梢著生位置"
+    },
+    "algo.scaleMax": {
+      "value": 2,
+      "unit": "倍",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "樹體規模係數上限"
+    },
+    "algo.scaleRefLeaf": {
+      "value": 300,
+      "unit": "葉量",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "規模係數為 1 時的冬初葉量"
+    },
+    "algo.manyExtra": {
+      "value": [
+        1,
+        2
+      ],
+      "unit": "根",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "短截次數多時額外徒長枝（R25）"
+    },
+    "algo.sproutElev": {
+      "value": [
+        75,
+        88
+      ],
+      "unit": "度",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "徒長枝仰角"
+    },
+    "algo.sproutT": {
+      "value": [
+        0.2,
+        0.6
+      ],
+      "unit": "比例",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "徒長枝著生位置"
+    },
+    "algo.sproutLenJitter": {
+      "value": [
+        0.9,
+        1.1
+      ],
+      "unit": "倍",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "徒長枝長度浮動"
+    },
+    "algo.waterGrowth": {
+      "value": 1.5,
+      "unit": "倍",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "徒長枝夏季延長倍率"
+    },
+    "algo.weakLeaf": {
+      "value": 0.5,
+      "unit": "倍",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "病弱枝葉量倍率"
+    },
+    "algo.loadMin": {
+      "value": 0.3,
+      "unit": "",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "負載與資源因子下限"
+    },
+    "algo.budVigor": {
+      "value": [
+        0.5,
+        1.1
+      ],
+      "unit": "",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "可形成花芽的生長勢範圍（R19）"
+    },
+    "algo.weakYears": {
+      "value": 2,
+      "unit": "年",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "連續遮蔭達此年數轉為病弱"
+    },
+    "algo.girthRate": {
+      "value": 0.4,
+      "unit": "公分/年",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "枝條每年加粗上限"
+    },
+    "algo.girthRef": {
+      "value": 20,
+      "unit": "葉量",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "加粗達上限所需的子樹葉量"
+    },
+    "algo.leafAge": {
+      "value": 2,
+      "unit": "年",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "枝齡達此年數後葉量逐年遞減"
+    },
+    "algo.leafDecay": {
+      "value": 0.5,
+      "unit": "倍",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "老枝每年葉量倍率"
+    },
+    "algo.voxel": {
+      "value": 20,
+      "unit": "公分",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "光照體素邊長"
+    },
+    "algo.lightRadius": {
+      "value": 40,
+      "unit": "公分",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "遮光計算的水平半徑"
+    },
+    "algo.lightNorm": {
+      "value": 12,
+      "unit": "葉量",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "遮光葉量正規化"
+    },
+    "algo.lightEdge": {
+      "value": 0.2,
+      "unit": "倍",
+      "level": "C",
+      "status": "演算法常數",
+      "desc": "外圍受光加成"
+    }
+  },
+  "scenarios": [
+    {
+      "id": "young",
+      "name": "新植油茶的樹形培養",
+      "short": "新植幼樹",
+      "age": 2,
+      "species": "large",
+      "desc": "2 年生幼樹，主幹上冒出多根候選枝。從選留主枝開始。",
+      "goals": [
+        "主幹 30–50 公分處選留 3 個主枝",
+        "主枝俯視方位約間隔 120 度",
+        "初期修剪量不宜過大"
+      ],
+      "rules": [
+        "R01",
+        "R02",
+        "R04",
+        "R06"
+      ],
+      "gen": {
+        "height": 75,
+        "trunkLen": 60,
+        "trunkDia": 1.5,
+        "scaffoldCandidates": [
+          5,
+          7
+        ],
+        "candidateHeight": [
+          20,
+          62
+        ],
+        "candidateLen": [
+          20,
+          40
+        ],
+        "candidateElev": [
+          35,
+          80
+        ],
+        "lateralsPerScaffold": [
+          0,
+          1
+        ],
+        "deadRatio": 0,
+        "initialFruits": 0,
+        "initialBuds": 0,
+        "viewHeight": 200
+      },
+      "formTarget": {
+        "type": "open",
+        "scaffolds": 3,
+        "spacing": 120,
+        "trunkMin": 30,
+        "trunkMax": 50
+      },
+      "pruneMode": "training"
+    },
+    {
+      "id": "early",
+      "name": "初結果期油茶",
+      "short": "初結果期",
+      "age": 5,
+      "species": "large",
+      "desc": "逐漸進入生產的植株，樹冠還在擴展。",
+      "goals": [
+        "兼顧樹冠擴展與結果枝培養",
+        "保留健壯結果枝",
+        "處理少數直立徒長枝"
+      ],
+      "rules": [
+        "R03",
+        "R08",
+        "R19",
+        "R21"
+      ],
+      "gen": {
+        "height": 170,
+        "trunkLen": 40,
+        "trunkDia": 5,
+        "scaffolds": [
+          3,
+          4
+        ],
+        "scaffoldLen": [
+          90,
+          130
+        ],
+        "scaffoldElev": [
+          40,
+          60
+        ],
+        "lateralsPerScaffold": [
+          2,
+          3
+        ],
+        "shootsPerLateral": [
+          2,
+          4
+        ],
+        "waterSprouts": 2,
+        "inwardRatio": 0.1,
+        "deadRatio": 0.02,
+        "initialFruits": 25,
+        "initialBuds": 40,
+        "viewHeight": 300
+      },
+      "formTarget": {
+        "type": "round",
+        "scaffolds": [
+          3,
+          5
+        ],
+        "lateralsPer": [
+          3,
+          4
+        ]
+      },
+      "pruneMode": "routine"
+    },
+    {
+      "id": "mature",
+      "name": "成年結果樹管理",
+      "short": "成年結果樹",
+      "age": 12,
+      "species": "large",
+      "desc": "已有產量，但枝條逐漸過密、內膛採光不足。",
+      "goals": [
+        "改善內膛採光與通風",
+        "活葉面積損失盡量控制在 25% 以下",
+        "維持穩定產量"
+      ],
+      "rules": [
+        "R10",
+        "R11",
+        "R12",
+        "R18",
+        "R30",
+        "R34"
+      ],
+      "gen": {
+        "height": 260,
+        "trunkLen": 45,
+        "trunkDia": 10,
+        "scaffolds": [
+          4,
+          5
+        ],
+        "scaffoldLen": [
+          140,
+          190
+        ],
+        "scaffoldElev": [
+          45,
+          65
+        ],
+        "lateralsPerScaffold": [
+          3,
+          5
+        ],
+        "shootsPerLateral": [
+          3,
+          6
+        ],
+        "waterSprouts": 3,
+        "inwardRatio": 0.18,
+        "crossingPairs": 4,
+        "deadRatio": 0.06,
+        "initialFruits": 45,
+        "initialBuds": 160,
+        "viewHeight": 400
+      },
+      "formTarget": {
+        "type": "round",
+        "scaffolds": [
+          3,
+          5
+        ],
+        "lateralsPer": [
+          3,
+          4
+        ]
+      },
+      "pruneMode": "routine"
+    },
+    {
+      "id": "old",
+      "name": "低產老油茶園改造",
+      "short": "低產老樹",
+      "age": 35,
+      "species": "large",
+      "desc": "樹體過高、長期缺乏管理、枝條交錯，內膛光禿，果實多長在高處。",
+      "goals": [
+        "分年矮化，逐步回到 200～250 公分的管理高度",
+        "先內再外、先下再上、先大枝再中小枝",
+        "觀察單年大量剪除葉量對樹勢的影響"
+      ],
+      "rules": [
+        "R08",
+        "R13",
+        "R14",
+        "R29",
+        "R34"
+      ],
+      "gen": {
+        "height": 390,
+        "trunkLen": 55,
+        "trunkDia": 18,
+        "scaffolds": [
+          3,
+          4
+        ],
+        "scaffoldLen": [
+          250,
+          330
+        ],
+        "scaffoldElev": [
+          62,
+          80
+        ],
+        "lateralsPerScaffold": [
+          3,
+          5
+        ],
+        "shootsPerLateral": [
+          2,
+          4
+        ],
+        "leafOnlyAbove": 200,
+        "waterSprouts": 4,
+        "inwardRatio": 0.2,
+        "crossingPairs": 6,
+        "deadRatio": 0.14,
+        "initialFruits": 25,
+        "initialBuds": 70,
+        "viewHeight": 450
+      },
+      "formTarget": {
+        "type": "round",
+        "scaffolds": [
+          3,
+          4
+        ],
+        "maxHeight": 250
+      },
+      "pruneMode": "renewal"
+    }
+  ],
+  "metrics": [
+    {
+      "key": "light",
+      "name": "樹冠採光",
+      "weight": 0.14,
+      "calc": "有葉枝平均受光，內膛（距中心 < 冠幅半徑 0.5）權重 2 倍",
+      "rule": "R18"
+    },
+    {
+      "key": "airflow",
+      "name": "通風程度",
+      "weight": 0.08,
+      "calc": "體素葉量密度高於門檻的比例越低越好",
+      "rule": "R31"
+    },
+    {
+      "key": "balance",
+      "name": "樹體平衡",
+      "weight": 0.1,
+      "calc": "各主枝葉量的變異係數與方位分布均勻度",
+      "rule": "R04"
+    },
+    {
+      "key": "vigor",
+      "name": "樹勢",
+      "weight": 0.12,
+      "calc": "總葉量相對情境基準、健康枝比例",
+      "rule": "R26"
+    },
+    {
+      "key": "pruneIntensity",
+      "name": "修剪強度",
+      "weight": 0.08,
+      "calc": "依情境 pruneMode（幼樹整枝／一般修剪／老樹更新）的分數折線，以本冬活葉面積損失比例計分；枯枝不計",
+      "rule": "R33"
+    },
+    {
+      "key": "fruitPotential",
+      "name": "結果潛力",
+      "weight": 0.16,
+      "calc": "花芽數 × 平均受光 × 樹勢，相對情境基準",
+      "rule": "R19"
+    },
+    {
+      "key": "stability",
+      "name": "生產穩定性",
+      "weight": 0.1,
+      "calc": "歷年採收量變異係數（少於 2 年時給 60）",
+      "rule": "R30"
+    },
+    {
+      "key": "harvestEase",
+      "name": "採收便利性",
+      "weight": 0.08,
+      "calc": "每個花芽與果實依著生高度套用 heightTiers 的 ease 值後平均；250～300 公分線性下降",
+      "rule": "R27"
+    },
+    {
+      "key": "pestRisk",
+      "name": "病蟲害安全度",
+      "weight": 0.06,
+      "calc": "100 − (鬱閉度 + 枯枝與病弱枝比例) 換算",
+      "rule": "R31"
+    },
+    {
+      "key": "form",
+      "name": "樹形達成度",
+      "weight": 0.08,
+      "calc": "依情境 formTarget：主枝數、方位間隔、主幹高度、樹高",
+      "rule": "R03"
+    }
+  ],
+  "grades": [
+    {
+      "min": 80,
+      "grade": "甲",
+      "label": "管理得宜"
+    },
+    {
+      "min": 65,
+      "grade": "乙",
+      "label": "穩定成長"
+    },
+    {
+      "min": 50,
+      "grade": "丙",
+      "label": "尚待調整"
+    },
+    {
+      "min": 0,
+      "grade": "丁",
+      "label": "需要改變做法"
+    }
+  ],
+  "yearTexts": [
+    {
+      "when": "waterSprouts>=3",
+      "text": "今年冒出 {waterSprouts} 根徒長枝。去年冬天剪除的活葉面積較多，樹把力氣用在長枝，明年內膛可能又變密。",
+      "rule": "R34"
+    },
+    {
+      "when": "cutRatio<0.05 && scenario!='young'",
+      "text": "幾乎沒有修剪。樹冠持續長密，內膛受光從 {lightPrev} 降到 {light}。",
+      "rule": "R18"
+    },
+    {
+      "when": "lightDelta>=5",
+      "text": "樹冠打開了，內膛受光比去年好，春梢更容易長出花芽。",
+      "rule": "R19"
+    },
+    {
+      "when": "flowers>0",
+      "text": "秋天開了 {flowers} 朵花，結實 {set} 顆。開花不等於結果，授粉與養分都會影響。",
+      "rule": "R28"
+    },
+    {
+      "when": "harvest>0",
+      "text": "採收去年結的果，相對產量 {harvest}。同一時間，新的一季花也開了。",
+      "rule": "R20"
+    },
+    {
+      "when": "deadNew>0",
+      "text": "有 {deadNew} 根枝條因長期遮蔭枯死。",
+      "rule": "R29"
+    },
+    {
+      "when": "bigYear",
+      "text": "今年掛果多，養分競爭可能讓明年花芽變少。",
+      "rule": "R30"
+    },
+    {
+      "when": "tooHighFruitRatio>0.4",
+      "text": "有 {tooHighPct}% 的果長在 250 公分以上，採收逐漸費工。",
+      "rule": "R13"
+    },
+    {
+      "when": "leafLoss>=0.5",
+      "text": "去年冬天剪除了 {leafLossPct}% 的活葉面積，樹勢可能需要幾年恢復。",
+      "rule": "R34"
+    }
+  ],
+  "reviewTexts": {
+    "strengths": {
+      "light": "樹冠採光維持得好，內膛也有結果枝。",
+      "stability": "五年產量起伏小，沒有明顯大小年。",
+      "harvestEase": "果實大多在伸手可及的高度。",
+      "form": "樹形骨架清楚，主枝分布均勻。",
+      "vigor": "樹勢穩健，新梢長得剛好。",
+      "pestRisk": "枝葉疏密適中、枯枝少，病蟲害風險低。"
+    },
+    "improvements": {
+      "light": "內膛偏暗。試著從基部疏除內向枝、重疊枝，而不是短截外圍。",
+      "stability": "產量起伏大。重剪與掛果過多都會造成大小年，修剪量試著每年平均分配。",
+      "harvestEase": "果實多長在 250 公分以上。老樹可以每年回縮一部分高枝，分年回到 200～250 公分。",
+      "form": "主枝分布不均。幼樹期選留方位錯開的主枝，俯視圖會更清楚。",
+      "vigor": "樹勢偏弱，可能是剪掉太多葉或遮蔭太久。",
+      "pruneIntensity": "有幾年活葉面積損失偏高，冒出的徒長枝讓樹冠又變密。若是老樹更新，可試著把回縮分散到更多年。",
+      "fruitPotential": "花芽偏少。受光良好、長勢中庸的春梢最容易形成花芽。"
+    }
+  },
+  "openQuestions": [
+    "修剪後萌芽機率、新梢伸長量、花芽形成率、授粉成功率等係數，目前為原型假設值，需臺灣實測校準",
+    "小果油茶的生長與修剪反應資料不足",
+    "活葉面積損失分級（12.5%／25%／50%）為暫定教育模擬參數，需補正式出處並經專家確認",
+    "採收高度分級（200／250／300 公分）尚無實測採收效率曲線；應取得枝條掛果高度資料",
+    "重度修剪後樹勢恢復年數（hard_pruning_recovery_years）依更新方式另行設定，待補充研究",
+    "需同一株油茶修剪前後、春梢萌發、夏季生長、採收時的連續照片與量測",
+    "需學會歷年輔導紀錄中常見管理錯誤情境",
+    "樹體視覺模型需依實際油茶照片調整（葉形、果形、樹皮）",
+    "建議請具實際修剪教學經驗的專家與林試所、茶改場研究人員確認規則",
+    "肥培、水分、草生栽培、病蟲害與多株園區管理，列為後續版本"
+  ],
+  "leafLossTiers": {
+    "note": "依研究結果設計的暫定教育模擬參數，並非經驗證的冬季修剪標準。計算的是活葉面積損失比例，不是枝條數量；剪除枯枝不計入。超過 25% 仍允許操作，讓使用者觀察後續影響。",
+    "tiers": [
+      {
+        "key": "low",
+        "min": 0,
+        "max": 0.125,
+        "label": "較低",
+        "color": "ok",
+        "message": "風險較低。剪除的活葉面積在 12.5% 以下。"
+      },
+      {
+        "key": "caution",
+        "min": 0.125,
+        "max": 0.25,
+        "label": "需留意",
+        "color": "oil",
+        "message": "已剪除 {pct}% 活葉面積。記得保留足夠葉量供樹體製造養分。"
+      },
+      {
+        "key": "high",
+        "min": 0.25,
+        "max": 0.5,
+        "label": "較高",
+        "color": "warn",
+        "message": "已剪除 {pct}% 活葉面積，可能影響明年樹勢及結果：容易冒徒長枝、花芽減少。"
+      },
+      {
+        "key": "severe",
+        "min": 0.5,
+        "max": 1.01,
+        "label": "高",
+        "color": "warn",
+        "message": "已剪除 {pct}% 活葉面積，屬大量葉量損失，樹勢可能需要數年恢復。"
+      }
+    ]
+  },
+  "pruneModes": {
+    "note": "一般修剪與老樹更新採不同評估方式。score 為 [活葉面積損失比例, 修剪強度分數] 的折線節點，線性內插。",
+    "training": {
+      "name": "幼樹整枝",
+      "desc": "以培養骨架為主，保留葉量優先。",
+      "score": [
+        [
+          0,
+          100
+        ],
+        [
+          0.125,
+          100
+        ],
+        [
+          0.25,
+          70
+        ],
+        [
+          0.5,
+          35
+        ],
+        [
+          1,
+          10
+        ]
+      ]
+    },
+    "routine": {
+      "name": "一般修剪",
+      "desc": "成年樹例行修剪，兼顧採光與葉量。",
+      "score": [
+        [
+          0,
+          55
+        ],
+        [
+          0.08,
+          100
+        ],
+        [
+          0.125,
+          100
+        ],
+        [
+          0.25,
+          80
+        ],
+        [
+          0.5,
+          40
+        ],
+        [
+          1,
+          10
+        ]
+      ]
+    },
+    "renewal": {
+      "name": "老樹更新",
+      "desc": "分年回縮矮化，單年葉量損失較高是可預期的；評估重點在是否分年進行、是否優先處理枯枝、內膛與過高大枝。",
+      "score": [
+        [
+          0,
+          50
+        ],
+        [
+          0.125,
+          85
+        ],
+        [
+          0.25,
+          100
+        ],
+        [
+          0.5,
+          75
+        ],
+        [
+          0.7,
+          40
+        ],
+        [
+          1,
+          15
+        ]
+      ]
+    }
+  },
+  "heightTiers": {
+    "note": "依國內資料延伸的模擬設計，尚無實測採收效率曲線。採收便利性優先以花芽與果實的實際著生高度評估，整株樹高只作為提示。",
+    "tiers": [
+      {
+        "key": "easy",
+        "max": 200,
+        "label": "人工採收便利",
+        "ease": 1.0
+      },
+      {
+        "key": "target",
+        "max": 250,
+        "label": "符合國內專家建議的管理高度範圍",
+        "ease": 0.9
+      },
+      {
+        "key": "declining",
+        "max": 300,
+        "label": "採收便利性逐漸下降",
+        "ease": [
+          0.9,
+          0.4
+        ]
+      },
+      {
+        "key": "difficult",
+        "max": 9999,
+        "label": "建議評估矮化及輔助採收工具",
+        "ease": 0.2
+      }
+    ]
+  }
+}

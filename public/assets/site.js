@@ -34,6 +34,7 @@
     { href: P + 'cultivation.html',                  label: '油茶管理知識',         key: 'cult'   },
     { href: P + 'activities.html',                  label: '活動與課程',           key: 'act'    },
     { href: P + 'resources.html',                   label: '出版品與數位資源',     key: 'res'    },
+    { href: P + 'pruning-sim/',                     label: '油茶修剪模擬',         key: 'sim'    },
     { href: P + 'about.html',                       label: '關於本站',             key: 'about'  },
   ];
 
@@ -96,6 +97,7 @@
                 <li><a href="${P}articles.html">文章總覽</a></li>
                 <li><a href="${P}activities.html">活動與課程</a></li>
                 <li><a href="${P}resources.html">出版品與數位資源</a></li>
+                <li><a href="${P}pruning-sim/">油茶修剪模擬</a></li>
               </ul>
             </div>
             <div>
