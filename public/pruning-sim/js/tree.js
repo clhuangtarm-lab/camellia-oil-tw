@@ -221,6 +221,7 @@
     var thin = t <= thinMax;
     if (!thin && t >= 0.97) return { ok: false, reason: '剪點太靠近枝端，沒有可以剪掉的部分。' };
     var act = { type: 'cut', mode: thin ? 'thin' : 'head', branchId: branchId, t: t, removed: [], prev: null, leafRemoved: 0, fruits: [], flowers: [], parentId: b.parentId, year: tree.year };
+    act.rating = OC.score ? OC.score.rateCut(tree, b, thin) : null; // 剪下前先替這一刀打分（復原時隨 log 一起移除）
     var removeIds = [];
     if (thin) {
       removeIds = collectSubtree(tree, branchId);

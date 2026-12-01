@@ -1,0 +1,132 @@
+{
+  "version": "0.1-prototype",
+  "note": "遊戲計分規則（暫定教育模擬參數，未經專家審定）。每年 20 分：剪枝 8 分 + 樹況 12 分（三項各 4 分），五年共 100 分。數字可直接調整，不用改程式。",
+  "year": {
+    "skillMax": 8,
+    "targetCap": 4,
+    "goodUnit": 1,
+    "okUnit": 0.5,
+    "overCutSkillFactor": 0.5,
+    "overCutNote": "剪太多（超過修剪量最後一欄的比例）時，當年剪枝分打對折"
+  },
+  "cut": {
+    "good": 2,
+    "ok": 1,
+    "keepHealthy": -1,
+    "keepFruiting": -2,
+    "frame": -4,
+    "fruitingBuds": 3,
+    "label": {
+      "good": "剪對了",
+      "ok": "方向對，剪法可以更好",
+      "keepHealthy": "這根可以留",
+      "keepFruiting": "帶走了花芽",
+      "frame": "骨架枝，剪了可惜"
+    }
+  },
+  "young": {
+    "scaffoldTarget": 3
+  },
+  "cond": {
+    "each": 4,
+    "density": {
+      "剛好": 4,
+      "疏": 3,
+      "偏密": 2,
+      "過密": 0
+    },
+    "prune": {
+      "label": "修剪量",
+      "note": "依剪掉的活葉比例給分：[比例上限, 分數]，由小到大，超過最後一欄為 0 分。有該處理的枝卻一刀沒剪，這一項 0 分。",
+      "tiers": {
+        "training": [
+          [
+            0.55,
+            4
+          ],
+          [
+            0.75,
+            2
+          ]
+        ],
+        "routine": [
+          [
+            0.125,
+            4
+          ],
+          [
+            0.25,
+            3
+          ],
+          [
+            0.5,
+            1
+          ]
+        ],
+        "renewal": [
+          [
+            0.35,
+            4
+          ],
+          [
+            0.5,
+            2
+          ]
+        ]
+      },
+      "modeNote": {
+        "training": "幼樹：要從多根主枝選出 3 根，本來就會剪掉不少葉",
+        "routine": "一般修剪",
+        "renewal": "老樹更新：可以一次剪多一點，但要分年"
+      }
+    },
+    "goal": {
+      "young": {
+        "metric": "form",
+        "lo": 30,
+        "hi": 75,
+        "label": "樹形"
+      },
+      "early": {
+        "metric": "pestRisk",
+        "lo": 30,
+        "hi": 60,
+        "label": "通風衛生"
+      },
+      "mature": {
+        "metric": "stability",
+        "lo": 40,
+        "hi": 75,
+        "label": "穩定收成"
+      },
+      "old": {
+        "metric": "harvestEase",
+        "lo": 25,
+        "hi": 60,
+        "label": "好採收"
+      }
+    }
+  },
+  "titles": [
+    {
+      "min": 80,
+      "title": "油茶職人",
+      "stars": 3
+    },
+    {
+      "min": 65,
+      "title": "修剪好手",
+      "stars": 2
+    },
+    {
+      "min": 50,
+      "title": "田間學徒",
+      "stars": 1
+    },
+    {
+      "min": 0,
+      "title": "油茶新手",
+      "stars": 0
+    }
+  ]
+}
