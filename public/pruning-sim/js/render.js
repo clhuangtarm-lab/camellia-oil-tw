@@ -41,6 +41,7 @@
     var treeCv = null, tctx = null, treeKey = '', treeBase = '', treeAt = 0, lastGeo = null, cacheGen = 0, bgCache = {}, bgKey = '', debris = [], parts = [], snips = [], shakeUntil = 0, shakeStart = 0, lastT = 0, stats = { landed: 0, fruitDots: 0 };
     var reduce = false;
     try { reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { }
+    function fpx(n) { return Math.round(n * ((OC.fs || 16) / 16)); }
     var lay = { gy: 0, hor: 0 }, projFn = null, heightY = null;
 
     function refreshColors() {
@@ -565,6 +566,15 @@
           ctx.strokeStyle = 'rgba(233,184,58,' + (0.14 + 0.18 * pulse) + ')'; ctx.lineWidth = g.w0 + 9 + 4 * pulse; strokePts(g.pts);
           ctx.strokeStyle = 'rgba(255,226,130,' + (0.3 + 0.3 * pulse) + ')'; ctx.lineWidth = g.w0 + 2.5; strokePts(g.pts);
         });
+        // 不只靠顏色：每根提示枝旁畫一個茶油黃底、深色描邊的小圓點（色盲也看得到）
+        st.glowIds.forEach(function (id) {
+          var g = geo.get(id); if (!g || g.hidden) return;
+          var m = quad(g, 0.55), m0 = quad(g, 0.5), m1 = quad(g, 0.6), an = Math.atan2(m1[1] - m0[1], m1[0] - m0[0]);
+          var nx = -Math.sin(an), ny = Math.cos(an); if (ny > 0) { nx = -nx; ny = -ny; }
+          var off = Math.max(12, g.w0 * 0.5 + 11), cx0 = m[0] + nx * off, cy0 = m[1] + ny * off;
+          ctx.beginPath(); ctx.arc(cx0, cy0, 8, 0, TAU); ctx.fillStyle = '#E9B83A'; ctx.fill();
+          ctx.lineWidth = 2.5; ctx.strokeStyle = '#3A2A10'; ctx.stroke();
+        });
         ctx.lineCap = 'butt';
       }
 
@@ -594,6 +604,18 @@
         ctx.lineCap = 'butt';
       }
 
+      // ---- 選擇清單的編號記號 ----
+      if (st.pickMarks && st.pickMarks.length && !top) {
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        st.pickMarks.forEach(function (pm) {
+          var g = geo.get(pm.id); if (!g || g.hidden) return;
+          var q = quad(g, pm.t), r = fpx(17);
+          ctx.beginPath(); ctx.arc(q[0], q[1], r, 0, TAU); ctx.fillStyle = '#FFFDF6'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#7A5638'; ctx.stroke();
+          ctx.fillStyle = '#3A2A10'; ctx.font = '700 ' + fpx(18) + 'px ' + (col['font-body'] || 'sans-serif'); ctx.fillText(String(pm.n), q[0], q[1] + 1);
+        });
+        ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      }
+
       // ---- 量高度 ----
       if (st.showHeight && !top) drawHeights(P, tree, pj);
 
@@ -618,7 +640,7 @@
         var len = 50 * s, sx0 = 18, sy0 = W < 600 ? gy - 16 : (st.noScale ? H - 28 : H - 96);
         ctx.strokeStyle = 'rgba(70,52,30,0.85)'; ctx.fillStyle = 'rgba(70,52,30,0.9)'; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.moveTo(sx0, sy0); ctx.lineTo(sx0 + len, sy0); ctx.moveTo(sx0, sy0 - 4); ctx.lineTo(sx0, sy0 + 4); ctx.moveTo(sx0 + len, sy0 - 4); ctx.lineTo(sx0 + len, sy0 + 4); ctx.stroke();
-        ctx.font = '600 12px ' + (col['font-data'] || 'monospace'); ctx.textAlign = 'center'; ctx.fillText('50 cm', sx0 + len / 2, sy0 - 8); ctx.textAlign = 'left';
+        ctx.font = '600 ' + fpx(15) + 'px ' + (col['font-data'] || 'monospace'); ctx.textAlign = 'center'; ctx.fillText('50 cm', sx0 + len / 2, sy0 - 8); ctx.textAlign = 'left';
       }
       ctx.restore();
       if (st.veil > 0.01) { ctx.fillStyle = 'rgba(251,247,234,' + clamp(st.veil, 0, 1) * 0.85 + ')'; ctx.fillRect(0, 0, W, H); }
@@ -745,22 +767,23 @@
       var labels = ['200 公分 好採收', '250 公分 建議上緣', '300 公分 建議矮化'], cols = ['#3F6A22', '#8A6210', '#9A3F1E'], ys = [yE, yT, yD];
       ctx.setLineDash([8, 5]); ctx.lineWidth = 2;
       var above = [];
+      var capH = fpx(28);
       for (var i = 0; i < 3; i++) {
         if (ys[i] < 112) { above.push(z[i]); continue; } // 落在頂部工具列下方或畫面外：改用箭頭標示
         ctx.setLineDash([8, 5]); ctx.strokeStyle = cols[i]; ctx.beginPath(); ctx.moveTo(0, ys[i]); ctx.lineTo(W, ys[i]); ctx.stroke(); ctx.setLineDash([]);
-        ctx.font = '700 13px ' + (col['font-body'] || 'sans-serif');
+        ctx.font = '700 ' + fpx(15) + 'px ' + (col['font-body'] || 'sans-serif');
         var tw = ctx.measureText(labels[i]).width + 20;
-        capsule(W - tw - 8, ys[i] - 11, tw, 22, '#FBF7EA', cols[i]);
+        capsule(W - tw - 8, ys[i] - capH / 2, tw, capH, '#FBF7EA', cols[i]);
         ctx.fillStyle = '#2A2A22'; ctx.textBaseline = 'middle'; ctx.fillText(labels[i], W - tw + 2, ys[i] + 1); ctx.textBaseline = 'alphabetic';
       }
       if (above.length) {
         var at = '↑ ' + above.join('、') + ' 公分在更上方';
-        ctx.font = '700 13px ' + (col['font-body'] || 'sans-serif');
+        ctx.font = '700 ' + fpx(15) + 'px ' + (col['font-body'] || 'sans-serif');
         var aw = ctx.measureText(at).width + 20;
-        var aY = 120; // 避開已畫的線標籤（每個標籤佔 ys-11 到 ys+11）
-        for (var k = 0; k < 3; k++) { if (ys[k] >= 112 && aY < ys[k] + 13 && aY + 22 > ys[k] - 11) aY = ys[k] + 16; }
-        capsule(W - aw - 8, aY, aw, 22, '#FBF7EA', '#8A6210');
-        ctx.fillStyle = '#2A2A22'; ctx.textBaseline = 'middle'; ctx.fillText(at, W - aw + 2, aY + 12); ctx.textBaseline = 'alphabetic';
+        var aY = 120; // 避開已畫的線標籤
+        for (var k = 0; k < 3; k++) { if (ys[k] >= 112 && aY < ys[k] + capH / 2 + 2 && aY + capH > ys[k] - capH / 2) aY = ys[k] + capH / 2 + 6; }
+        capsule(W - aw - 8, aY, aw, capH, '#FBF7EA', '#8A6210');
+        ctx.fillStyle = '#2A2A22'; ctx.textBaseline = 'middle'; ctx.fillText(at, W - aw + 2, aY + capH / 2 + 1); ctx.textBaseline = 'alphabetic';
       }
       // 樹高：樹頂標籤與到地面的細虛線尺
       var top = null; tree.branches.forEach(function (b) { if (b.health !== 'dead' && (!top || b.p1.z > top.p1.z)) top = b; });
@@ -768,10 +791,10 @@
         var tp = pj(top.p1), gp = pj({ x: top.p1.x, y: top.p1.y, z: 0 });
         ctx.setLineDash([3, 4]); ctx.strokeStyle = 'rgba(42,42,34,0.7)'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(tp.x, tp.y); ctx.lineTo(gp.x, gp.y); ctx.stroke(); ctx.setLineDash([]);
         ctx.beginPath(); ctx.moveTo(tp.x - 6, tp.y); ctx.lineTo(tp.x + 6, tp.y); ctx.stroke();
-        var lt = '樹高 ' + Math.round(top.p1.z) + ' 公分'; ctx.font = '700 14px ' + (col['font-body'] || 'sans-serif');
-        var lw = ctx.measureText(lt).width + 22, lx = clamp(tp.x - lw / 2, 6, W - lw - 6), ly = Math.max(6, tp.y - 36);
-        capsule(lx, ly, lw, 26, '#FBF7EA', '#7A5638');
-        ctx.fillStyle = '#2A2A22'; ctx.textBaseline = 'middle'; ctx.fillText(lt, lx + 11, ly + 14); ctx.textBaseline = 'alphabetic';
+        var lt = '樹高 ' + Math.round(top.p1.z) + ' 公分'; ctx.font = '700 ' + fpx(16) + 'px ' + (col['font-body'] || 'sans-serif');
+        var lw = ctx.measureText(lt).width + 22, lh = fpx(30), lx = clamp(tp.x - lw / 2, 6, W - lw - 6), ly = Math.max(6, tp.y - lh - 10);
+        capsule(lx, ly, lw, lh, '#FBF7EA', '#7A5638');
+        ctx.fillStyle = '#2A2A22'; ctx.textBaseline = 'middle'; ctx.fillText(lt, lx + 11, ly + lh / 2 + 1); ctx.textBaseline = 'alphabetic';
       }
     }
 
@@ -846,8 +869,9 @@
     }
 
     // ---------- 命中測試（沿實際繪製的曲線） ----------
-    function hitTest(x, y, touch) {
-      var lim = touch ? 20 : 13, best = null, bd = 1e9;
+    // 觸控半徑 32px、滑鼠 14px（v0.6）。scan 回傳每根枝離點最近的位置
+    function scan(x, y, lim) {
+      var per = new Map();
       for (var i = 0; i < segs.length; i++) {
         var sg = segs[i], pts = sg.pts, n = pts.length / 2 - 1;
         for (var j = 0; j < n; j++) {
@@ -855,12 +879,23 @@
           var tl = l2 > 0 ? clamp(((x - ax) * dx + (y - ay) * dy) / l2, 0, 1) : 0;
           var px = ax + dx * tl, py = ay + dy * tl, d = Math.sqrt((x - px) * (x - px) + (y - py) * (y - py));
           if (d <= lim) {
-            var score = d - sg.order * 0.6;
-            if (score < bd) { bd = score; var g = geo.get(sg.id); best = { id: sg.id, t: clamp((j + tl) / n * (g ? g.uMax : 1), 0, 1), dist: d, x: px, y: py }; }
+            var cur = per.get(sg.id);
+            if (!cur || d < cur.dist) { var g = geo.get(sg.id); per.set(sg.id, { id: sg.id, t: clamp((j + tl) / n * (g ? g.uMax : 1), 0, 1), dist: d, x: px, y: py, order: sg.order }); }
           }
         }
       }
+      return per;
+    }
+    function hitTest(x, y, touch) {
+      var per = scan(x, y, touch ? 32 : 14), best = null, bd = 1e9;
+      per.forEach(function (c) { var score = c.dist - c.order * 0.6; if (score < bd) { bd = score; best = c; } });
       return best;
+    }
+    // 範圍內所有不同的枝，離點近的在前
+    function hitCandidates(x, y, touch) {
+      var out = []; scan(x, y, touch ? 32 : 14).forEach(function (c) { out.push(c); });
+      out.sort(function (p, q) { return p.dist - q.dist; });
+      return out;
     }
     function pointAt(id, t) {
       var g = geo.get(id); if (!g) return null;
@@ -875,7 +910,7 @@
 
     resize();
     return {
-      invalidate: function () { cacheGen++; }, draw: draw, warm: function () { ensureBg(); for (var k = 0; k < 4; k++) bgFor(k); }, hitTest: hitTest, resize: resize, refreshColors: refreshColors, setSafe: setSafe, fitTo: fitTo,
+      invalidate: function () { cacheGen++; }, draw: draw, warm: function () { ensureBg(); for (var k = 0; k < 4; k++) bgFor(k); }, hitTest: hitTest, hitCandidates: hitCandidates, resize: resize, refreshColors: refreshColors, setSafe: setSafe, fitTo: fitTo,
       project: function (p) { return projFn ? projFn(p) : null; },
       // 讓 z 公分的高度線落在畫面上緣 topMargin 之下所需的縮放（以樹冠中心為焦點、無平移）
       heightZoom: function (z, topMargin) { var F = fitState; if (!F || F.top) return 1; var fy = F.fy != null ? F.fy : F.gy, den = fy - F.gy + z * F.s; return den > 0 ? (fy - topMargin) / den : 99; },
@@ -906,7 +941,7 @@
         ctx.beginPath(); ctx.arc(cx + Math.cos(a) * 62 * s, cy + Math.sin(a) * 62 * s, 22 * s, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
       }
       ctx.fillStyle = v('bark'); ctx.beginPath(); ctx.arc(cx, cy, 6, 0, TAU); ctx.fill();
-      if (type === 'open') { ctx.fillStyle = v('oil-ink'); ctx.font = '12px ' + v('font-body'); ctx.textAlign = 'center'; ctx.fillText('約 120°', cx + 24 * s, cy - 6); }
+      if (type === 'open') { ctx.fillStyle = v('oil-ink'); ctx.font = '15px ' + v('font-body'); ctx.textAlign = 'center'; ctx.fillText('約 120°', cx + 24 * s, cy - 6); }
       return;
     }
     ctx.fillStyle = v('soil'); ctx.fillRect(0, gy, W, H - gy);
@@ -971,8 +1006,8 @@
       }
       ctx.globalAlpha = 1;
     });
-    ctx.fillStyle = v('muted'); ctx.font = '12px ' + v('font-body'); ctx.textAlign = 'left';
-    if (type === 'open' && !yawDeg) ctx.fillText('三主枝約 120°', 8, 16);
+    ctx.fillStyle = v('muted'); ctx.font = '15px ' + v('font-body'); ctx.textAlign = 'left';
+    if (type === 'open' && !yawDeg) ctx.fillText('三主枝約 120°', 8, 20);
   }
 
   OC.render = { create: create, drawForm: drawForm, drawForm3d: drawForm3d };
