@@ -6,15 +6,18 @@
   var S = {
     screen: 'home', phase: 'home', tree: null, demo: null, winterSnapshot: null, scenarioId: null, seed: 0, difficulty: 'normal',
     view: 'side', overlay: 'none', showHeight: false, selected: null, hover: null, album: [], finished: false,
-    thumbs: {}, speed: 'mid', pick: { scn: 'mature', diff: 'normal' }, tutorial: null, pb: null, sv: null, glow: null, basketN: 0,
+    thumbs: {}, speed: 'slow', pick: { scn: 'mature', diff: 'normal' }, tutorial: null, pb: null, sv: null, glow: null, basketN: 0,
     hideIds: null, trunc: null, veil: 0, msg: '',
     cam: { yaw: 0, zoom: 1, px: 0, py: 0 }, camAnim: null, camSaved: null, inertia: null,
-    hintsOn: false, visited: new Set(), cands: [], pred: null, ipOpen: false, leaving: false, paused: false
+    hintsOn: false, visited: new Set(), cands: [], pred: null, ipOpen: false, leaving: false, paused: false,
+    pickItems: null, big: false, rotHold: 0
   };
   var reduce = false;
   try { reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { }
-  var DUR = { slow: 15, mid: 10, fast: 5 };
-  var TL_DESC = ['新梢從枝端冒出來', '花芽在夏天悄悄形成', '果實成熟，落進籃子', '白花開了，新果結上'];
+  var DUR = { slow: 16, mid: 10, fast: 5 };
+  var DIR_NAMES = ['正面', '左前側', '左側', '左後側', '背面', '右後側', '右側', '右前側'];
+  var cutBarT = 0, cutBarT2 = 0;
+  var TL_DESC = ['新梢從枝端冒出來', '花芽在夏天悄悄形成', '果實成熟，落進籃子', '白花先開，之後結出小果'];
   var SEASON_CH = ['春', '夏', '秋', '冬'];
   var lastTs = 0, dirty = true, debrisStack = [], albumFull = false, lastThud = 0, lastLanded = 0, lastSeasonSent = -1, prevHash = '#home';
   var ZMIN = 0.8, ZMAX = 2.2;
@@ -67,7 +70,7 @@
     return {
       csv: function () { OC.exporter.downloadCsv(S.tree); },
       json: function () { OC.exporter.downloadBackup(saveObject()); },
-      image: function () { return OC.exporter.downloadResult(S.tree); },
+      image: function () { return OC.exporter.downloadResult(S.tree, finalData()); },
       parseImport: function (text) { return OC.exporter.parseBackup(text); },
       hasCurrent: function () { return !!(S.tree || loadSave()); },
       applyImport: function (sv) {
@@ -155,6 +158,57 @@
   }
   function resetPanIfIdle() { if (S.cam.zoom <= 1.02 && !S.showHeight && (S.cam.px || S.cam.py)) camTo({ px: 0, py: 0 }, 0.3); }
 
+
+  // ---------- 大字模式（v0.6） ----------
+  function applyBigText(on, persist) {
+    S.big = !!on; OC.fs = on ? 19 : 16;
+    document.documentElement.classList.toggle('big-text', !!on);
+    if (persist) lsSet('oc.bigText', on ? '1' : '0');
+    var b = $('btn-bigtext'); if (b) { b.setAttribute('aria-pressed', String(!!on)); $('bigtext-txt').textContent = on ? '大字 ✓' : '大字'; }
+    var lk = $('btn-bigtext-link'); if (lk) lk.textContent = on ? '字已放大。按這裡縮小' : '字太小？按這裡放大';
+    if (renderer) { lastSafeKey = ''; renderer.invalidate(); setTimeout(function () { layoutHud(); applyLayout(); dirty = true; }, 30); layoutHud(); dirty = true; }
+  }
+  function toggleBig() { applyBigText(!S.big, true); }
+
+  // ---------- 旋轉按鈕（取代指南針） ----------
+  function dirName(yaw) { var n = ((yaw % 360) + 360) % 360; return DIR_NAMES[Math.round(n / 45) % 8]; }
+  function rotStep(dir) {
+    if (S.screen !== 'field') return;
+    var base = S.camAnim ? S.camAnim.to.yaw : S.cam.yaw;
+    camTo({ yaw: base + dir * 45 }, 0.4);
+  }
+  function bindRot(id, dir) {
+    var b = $(id), timer = 0, held = false;
+    function stop() { clearTimeout(timer); timer = 0; if (held) { held = false; S.rotHold = 0; } }
+    b.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      held = false; clearTimeout(timer);
+      timer = setTimeout(function () { held = true; S.camAnim = null; S.rotHold = dir; }, 450);
+    });
+    b.addEventListener('pointerup', function () { var was = held, pending = !!timer; stop(); if (!was && pending) rotStep(dir); });
+    b.addEventListener('pointercancel', stop);
+    b.addEventListener('pointerleave', stop);
+    b.addEventListener('click', function (e) { if (e.detail === 0) rotStep(dir); });
+    b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  }
+  function updateDir() { var d = $('dir-pill'); if (d) { var t = dirName(S.cam.yaw); if (d.textContent !== t) d.textContent = t; } }
+
+  // ---------- 上方 HUD 的相對位置（教練提示、暫停鈕）與樹的安全區 ----------
+  function visRect(id) { var e = $(id); if (!e || e.hidden || !e.offsetParent && getComputedStyle(e).position !== 'fixed') return null; var r = e.getBoundingClientRect(); return r.width > 0 ? r : null; }
+  function layoutHud() {
+    var sb = visRect('statebar'), tl = visRect('timeline'), co = $('coach'), pz = $('btn-pause'), cn = $('counters');
+    if (sb && co) co.style.top = Math.round(sb.bottom + 8) + 'px';
+    if (tl && pz) {
+      var top = Math.round(tl.bottom + 8); pz.style.top = top + 'px'; if (cn) cn.style.top = top + 'px';
+    }
+  }
+  function hudInset() {
+    var H = window.innerHeight, t = 0, b = 0;
+    ['statebar', 'timeline', 'btn-pause', 'topright', 'hud-tl'].forEach(function (id) { var q = visRect(id); if (q && q.top < H * 0.5) t = Math.max(t, q.bottom); });
+    ['hud-bar', 'hud-bl', 'speed'].forEach(function (id) { var q = visRect(id); if (q && q.top > H * 0.5) b = Math.max(b, H - q.top); });
+    return { t: t, b: b };
+  }
+
   // ---------- 修剪 ----------
   function leafLoss() {
     var t = S.tree, r = 0;
@@ -186,7 +240,7 @@
   function floatText(x, y, html) {
     var el = document.createElement('div'); el.className = 'cut-float'; el.innerHTML = html;
     el.style.left = Math.round(x) + 'px'; el.style.top = Math.round(y) + 'px';
-    $('screen-field').appendChild(el); setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 1000);
+    $('screen-field').appendChild(el); setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 1300);
   }
   function doCut(id, tt) {
     if (S.phase !== 'winter') return;
@@ -199,19 +253,22 @@
     var partial = r.mode === 'head' ? { id: id, t: tt } : null;
     var deb = renderer.spawnDebris(r.removedIds, partial, lastTs);
     if (sp) renderer.snip(sp.x, sp.y, sp.ang + Math.PI / 2, lastTs); else renderer.shake(lastTs);
-    if (sp && j) {
-      var name = r.mode === 'thin' ? '疏剪' : (j.advice === 'pullback' ? '回縮' : '短截');
-      var tag = j.verdict === 'act' ? ' <span class="cf-ok">✓</span>' : (j.verdict === 'keep' && fruity ? ' <span class="cf-warn">（帶走花芽）</span>' : '');
-      floatText(sp.x, sp.y - 14, name + tag);
-    }
+    var last = S.tree.log[S.tree.log.length - 1], rt = last && last.rating, name = r.mode === 'thin' ? '疏剪' : (j && j.advice === 'pullback' ? '回縮' : '短截');
+    if (last && j) { last.typeName = j.typeName; last.modeName = name; }
+    var line = rt ? UI.ratingLine(rt, name) : name;
+    if (sp) floatText(sp.x, sp.y - 14, '<span class="' + (rt && rt.pts < 0 ? 'cf-warn' : 'cf-ok') + '">' + line + '</span>');
+    S.cutLine = line;
     debrisStack.push({ n: S.tree.log.length, deb: deb });
     AU && AU.snip(); setTimeout(function () { AU && AU.thud(); }, 380);
     S.selected = null; S.msg = '';
+    closePick();
     afterChange();
     resetPanIfIdle();
+    showCutBar();
   }
   function doUndo() {
     if (S.phase !== 'winter' || !S.tree.log.length) return;
+    closePick(); hideCutBar();
     var act = S.tree.log[S.tree.log.length - 1], n = S.tree.log.length;
     var rec = debrisStack.length && debrisStack[debrisStack.length - 1].n === n ? debrisStack.pop() : null;
     TR.undo(S.tree); S.selected = null;
@@ -223,6 +280,15 @@
     }
     afterChange();
   }
+  // 剪完後的提示列：已剪下　[↶ 復原]，停留 6 秒後淡出；再剪一刀則重新計時
+  function showCutBar() {
+    var el = $('cut-bar'); if (!el) return;
+    $('cut-note').textContent = S.cutLine || '';
+    clearTimeout(cutBarT); clearTimeout(cutBarT2);
+    el.classList.remove('fade'); el.hidden = false;
+    cutBarT = setTimeout(function () { el.classList.add('fade'); cutBarT2 = setTimeout(function () { el.hidden = true; el.classList.remove('fade'); }, 600); }, 5400);
+  }
+  function hideCutBar() { var el = $('cut-bar'); if (!el) return; clearTimeout(cutBarT); clearTimeout(cutBarT2); el.hidden = true; el.classList.remove('fade'); }
   function toast(msg) {
     var el = document.getElementById('toast');
     if (!el) { el = document.createElement('div'); el.id = 'toast'; el.className = 'toast'; el.setAttribute('role', 'status'); $('app').appendChild(el); }
@@ -252,6 +318,50 @@
       moreToggled: function (open) { S.ipOpen = open; }
     };
   }
+  // 預設剪點：疏剪建議→基部、回縮建議→下方分叉處，其他照點的位置
+  function defaultCutT(id, hitT) {
+    var hb = S.tree.branches.get(id), hj = hb ? UI.judge(S.tree, hb) : null;
+    if (hj && hj.advice === 'thin') return 0.05;
+    if (hj && hj.advice === 'pullback') return UI.pullbackT(S.tree, hb);
+    return hitT;
+  }
+  // 範圍內「不同的」枝：互為父子且彼此距離 < 12px 的算同一根（留較近的）
+  var PICK_CLOSE = 14, PICK_GAP = 14; // 觸控點離最近枝 ≤ 14px，且第二根比它至少遠 14px → 直接選
+  function distinctCands(list) {
+    var kept = [];
+    list.forEach(function (c) {
+      var b = S.tree.branches.get(c.id); if (!b) return;
+      for (var i = 0; i < kept.length; i++) {
+        var k = kept[i], kb = S.tree.branches.get(k.id);
+        var rel = (b.parentId === k.id) || (kb && kb.parentId === c.id);
+        if (rel && Math.sqrt((c.x - k.x) * (c.x - k.x) + (c.y - k.y) * (c.y - k.y)) < 12) return;
+      }
+      kept.push(c);
+    });
+    return kept;
+  }
+  function closePick() { if (!S.pickItems) return; S.pickItems = null; UI.closePick($('pick-root')); dirty = true; }
+  function openPick(cands) {
+    var items = cands.slice(0, 4).map(function (c, i) {
+      var b = S.tree.branches.get(c.id), bl = UI.branchLine(S.tree, b);
+      return { id: c.id, t: c.t, t0: defaultCutT(c.id, c.t), n: i + 1, typeKey: bl.typeKey, text: bl.text };
+    });
+    S.pickItems = items; var born = performance.now();
+    // 手指離開螢幕後瀏覽器會補一個 click，剛好落在新出現的清單上；開啟後 0.4 秒內忽略，避免誤選
+    var late = function () { return performance.now() - born > 400; };
+    UI.renderPick($('pick-root'), items, {
+      choose: function (it) { if (late()) { closePick(); selectBranch(it.id, it.t0); } },
+      cancel: function () { if (late()) closePick(); }
+    });
+    // 清單蓋住畫面下方：若被點的枝在清單底下，把樹往上平移
+    requestAnimationFrame(function () {
+      var card = document.querySelector('#pick-root .pick-card'); if (!card || !renderer) return;
+      var top = card.getBoundingClientRect().top, lowest = 0;
+      items.forEach(function (it) { var pt = renderer.pointAt(it.id, it.t); if (pt && pt.y > lowest) lowest = pt.y; });
+      if (lowest > top - 90) camTo({ py: S.cam.py - (lowest - (top - 110)) }, 0.3);
+    });
+    dirty = true;
+  }
   var PH = null;
   function updatePanel() {
     var el = $('info-panel'), app = $('app');
@@ -266,6 +376,7 @@
   }
   function nextBranch() {
     if (S.phase !== 'winter' || !S.tree) return;
+    closePick();
     var c = UI.actCandidates(S.tree), pick = null, i;
     for (i = 0; i < c.length; i++) if (!S.visited.has(c[i])) { pick = c[i]; break; }
     if (pick == null) {
@@ -309,6 +420,9 @@
     var c = $('coach');
     if (S.tutorial || S.showHeight || S.phase !== 'winter' || S.screen !== 'field' || !S.pred || !S.tree) { c.hidden = true; return; }
     $('coach-main').textContent = coachFor();
+    var ps = 0; S.tree.log.forEach(function (a) { if (a.rating) ps += a.rating.pts; });
+    ps = Math.max(0, Math.min(OC.score.cfg.year.skillMax, ps));
+    $('pts-pill').textContent = '今年剪枝 ' + (ps > 0 ? '+' : '') + ps + ' 分';
     var sp = S.pred.waterSprouts, lv = sp <= 1 ? 'low' : (sp <= 4 ? 'mid' : 'high'), word = rules.coachLines.sprouts[lv];
     var pills = $('coach-pills'); UI.clear(pills);
     pills.appendChild(UI.h('span', {}, ['春天冒強枝 ', UI.h('b', { text: word })]));
@@ -339,14 +453,14 @@
     $('btn-height').setAttribute('aria-pressed', String(S.showHeight));
     $('btn-height').setAttribute('aria-disabled', String(S.phase !== 'winter'));
     $('btn-light').setAttribute('aria-pressed', String(S.overlay === 'light'));
-    updatePanel(); updateCoach();
+    updatePanel(); updateCoach(); updateDir(); layoutHud();
     tutCheck();
     dirty = true;
   }
   function updateSoundBtn() {
     var st = AU.status(), b = $('btn-sound');
-    UI.clear(b); b.appendChild(UI.soundIcon(st.mode));
-    b.setAttribute('aria-label', '聲音：' + ({ all: '全部開', ambient: '只有環境音', mute: '靜音', custom: '自訂' }[st.mode]));
+    var txt = { all: '聲音：開', ambient: '只有環境音', mute: '聲音：關', custom: '聲音：自訂' }[st.mode];
+    UI.clear(b); b.appendChild(UI.soundIcon(st.mode)); b.appendChild(UI.h('span', { class: 'snd-txt', text: txt }));
     b.setAttribute('data-mode', st.mode);
   }
   function applyPhase() {
@@ -354,18 +468,20 @@
     $('app').setAttribute('data-phase', scr === 'field' ? ph : scr);
     f.hidden = !(scr === 'field' && (ph === 'winter' || ph === 'playback'));
     var win = ph === 'winter', pb = ph === 'playback';
-    $('statebar').hidden = !win; $('hud-bar').hidden = !win; $('hud-br').hidden = !(win || pb);
+    $('statebar').hidden = !win; $('hud-bar').hidden = !win; $('hud-bl').hidden = !win; $('hud-br').hidden = !(win || pb);
+    $('btn-pause').hidden = !pb; if (!win) { hideCutBar(); closePick(); }
+    $('app').classList.toggle('pb-on', pb);
     $('btn-light').hidden = pb;
     $('timeline').hidden = !pb; $('counters').hidden = !pb; $('speed').hidden = !pb;
     if (!win) { $('info-panel').hidden = true; $('coach').hidden = true; $('btn-next').hidden = true; $('app').classList.remove('has-panel'); }
     if (!pb) $('moment').hidden = true;
     var inGame = scr === 'field' || scr === 'review';
     $('topright').hidden = !(scr === 'home' || inGame);
-    $('btn-exit').hidden = !inGame;
+    $('btn-exit').hidden = !inGame; $('btn-bigtext').hidden = scr !== 'home';
     $('exit-txt').textContent = S.tutorial ? '結束練習' : '離開';
     $('btn-exit').setAttribute('aria-label', S.tutorial ? '結束練習' : '離開');
     $('card-root').hidden = !(scr === 'field' && (ph === 'card' || ph === 'final')) || !$('card-root').firstChild;
-    layoutTut();
+    layoutTut(); layoutHud();
   }
 
   // ---------- 繪圖狀態 ----------
@@ -374,7 +490,7 @@
       view: 'side', overlay: S.overlay, selectedId: S.selected && S.phase === 'winter' ? S.selected.id : null, hoverId: S.phase === 'winter' && S.screen === 'field' ? S.hover : null,
       cutPreview: S.selected && S.phase === 'winter' ? { id: S.selected.id, t: S.selected.t } : null, glowIds: S.screen === 'field' ? S.glow : null,
       seasonVisual: S.sv, time: ts || 0, showHeight: S.showHeight && S.phase === 'winter', basket: S.basketN, moment: S.pb && S.pb.moment ? S.pb.moment.ref : null,
-      hideIds: S.hideIds, trunc: S.trunc, veil: S.veil, dim: S.phase === 'final' ? 0.18 : 0, scaleLeft: false, sp: 0, camera: S.cam
+      pickMarks: S.pickItems, hideIds: S.hideIds, trunc: S.trunc, veil: S.veil, dim: S.phase === 'final' ? 0.18 : 0, scaleLeft: false, sp: 0, camera: S.cam
     };
   }
   function drawNow(ts) {
@@ -423,32 +539,34 @@
     if (S.tutorial && S.tutorial.step < 9) return;
     var t = S.tree;
     if (S.showHeight) setHeight(false);
-    S.selected = null; S.msg = ''; S.paused = false;
+    S.selected = null; S.msg = ''; S.paused = false; closePick(); hideCutBar();
     var prevRecs = t.history.slice();
+    var cutNotes = t.log.map(function (a) { return { name: a.typeName || '枝', modeName: a.modeName || '', rating: a.rating ? { kind: a.rating.kind, pts: a.rating.pts, label: a.rating.label } : null }; });
     var base = { buds: 0, height: Math.round(TR.height(t)) };
     t.branches.forEach(function (b) { base.buds += b.buds; });
     S.retrySnapshot = TR.clone(S.winterSnapshot);
     var stages = [], rng = OC.rng(S.seed + t.year);
     var rec = OC.sim.advanceYear(t, P, rng, { onSeason: function (season, tr, rep) { stages.push({ season: season, tree: TR.clone(tr), ids: new Set((rep && rep.newShootIds) || tr.newShootIds || []) }); } });
+    rec.cutNotes = cutNotes;
     var autumn = stages[2].tree, summer = stages[1].tree;
     var old = summer.fruitsOnTree.filter(function (f) { return f.cohortYear === rec.year - 1; });
     var hv = {}; for (var k in autumn) hv[k] = autumn[k];
     hv.fruitsOnTree = old.concat(autumn.fruitsOnTree);
     var ids = stages[0].ids;
-    S.pb = { rec: rec, stages: stages, htree: hv, ids: ids, p: 0, prevRecs: prevRecs, base: base, moments: S.tutorial ? [] : pickMoments(rec, stages, prevRecs), mi: 0, pause: 0, moment: null, elapsed: 0, speed: S.tutorial ? 'fast' : S.speed, lastNode: -1, cnt: { fruit: 0, flower: 0 }, autumnTree: autumn };
+    S.pb = { rec: rec, stages: stages, htree: hv, ids: ids, p: 0, prevRecs: prevRecs, base: base, moments: S.tutorial ? [] : pickMoments(rec, stages, prevRecs), mi: 0, pause: 0, moment: null, elapsed: 0, speed: S.tutorial ? 'fast' : S.speed, lastNode: -1, cnt: { fruit: 0, flower: 0, set: 0 }, autumnTree: autumn };
     S.phase = 'playback'; S.sv = null; S.veil = 0; lastLanded = 0; S.glow = new Set(); hideTut();
     AU && AU.setMood('play');
     document.querySelectorAll('#speed [data-sp]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-sp') === S.pb.speed)); });
-    $('cnt-fruit').querySelector('b').textContent = '0'; $('cnt-flower').querySelector('b').textContent = '0';
+    $('cnt-fruit').querySelector('b').textContent = '0'; $('cnt-flower').querySelector('b').textContent = '0'; $('cnt-set').querySelector('b').textContent = '0';
     applyPhase(); updateAll();
     stepPlayback(0);
   }
+  // 播放畫面：數值全部來自純函式 OC.season.visualAt(p)（先花後果、成熟度單調不減）
   function setPlaybackVisual(p) {
-    var pb = S.pb, st = pb.stages, sv;
-    if (p < 0.25) { var g = ease(p / 0.25); sv = { tree: st[0].tree, newIds: pb.ids, grow: g, leafOpen: g, bud: 0, ripe: 0.45, flower: 0 }; }
-    else if (p < 0.5) { sv = { tree: st[1].tree, newIds: pb.ids, grow: 1, leafOpen: 1, bud: clamp((p - 0.25) / 0.2, 0, 1), ripe: 0.45 + 0.35 * ((p - 0.25) / 0.25), flower: 0 }; }
-    else if (p < 0.75) { sv = { tree: pb.htree, newIds: pb.ids, grow: 1, leafOpen: 1, bud: 0, ripe: 1, harvest: clamp((p - 0.5) / 0.22, 0, 1), flower: 0, newFruit: 0 }; }
-    else { sv = { tree: pb.htree, newIds: pb.ids, grow: 1, leafOpen: 1, bud: 0, ripe: 1, harvest: 1, flower: clamp((p - 0.75) / 0.2, 0, 1), newFruit: clamp((p - 0.78) / 0.2, 0, 1) }; }
+    var pb = S.pb, st = pb.stages, v = OC.season.visualAt(p);
+    var tree = p < OC.season.T.springEnd ? st[0].tree : (p < OC.season.T.summerEnd ? st[1].tree : pb.htree);
+    var sv = { tree: tree, newIds: pb.ids, grow: v.grow, leafOpen: v.leafOpen, bud: v.bud, ripe: v.ripe, flower: v.flower, newFruit: v.newFruit };
+    if (v.harvest != null) sv.harvest = v.harvest;
     sv.sp = 4 * p;
     S.sv = sv;
     if (AU && Math.abs(sv.sp - lastSeasonSent) > 0.04) { lastSeasonSent = sv.sp; AU.setSeason(sv.sp); }
@@ -461,10 +579,14 @@
       Array.prototype.forEach.call(document.querySelectorAll('.tl-nodes li'), function (li, i) { li.classList.toggle('on', i === node); li.classList.toggle('past', i < node); });
       $('tl-desc').textContent = TL_DESC[node];
       $('hud-year').textContent = '第 ' + Math.min(5, S.pb.rec.year) + ' 年 · ' + SEASON_CH[node];
+      layoutHud();
     }
     var rs = renderer.stats, total = Math.max(1, rs.fruitDots), pbk = S.pb, rec = pbk.rec;
     var fruit = p >= 0.5 ? Math.round(rec.harvest * clamp(S.sv && S.sv.harvest >= 1 ? 1 : rs.landed / total, 0, 1)) : 0;
-    var flower = p >= 0.75 ? Math.round(rec.flowers * clamp((p - 0.75) / 0.2, 0, 1)) : 0;
+    var vis = OC.season.visualAt(p);
+    var flower = p >= OC.season.T.bloom0 ? Math.round(rec.flowers * vis.flower) : 0;
+    var setN = Math.round((rec.set || 0) * vis.newFruit);
+    if (setN !== pbk.cnt.set) { pbk.cnt.set = setN; var e3 = $('cnt-set'); e3.querySelector('b').textContent = setN; bump(e3); }
     if (fruit !== pbk.cnt.fruit) { pbk.cnt.fruit = fruit; var e = $('cnt-fruit'); e.querySelector('b').textContent = fruit; bump(e); }
     if (flower !== pbk.cnt.flower) { pbk.cnt.flower = flower; var e2 = $('cnt-flower'); e2.querySelector('b').textContent = flower; bump(e2); }
     if (rs.landed > lastLanded && lastTs - lastThud > 110) { lastThud = lastTs; AU && AU.thud(); }
@@ -475,24 +597,31 @@
     var pb = S.pb; if (!pb || S.paused) return;
     if (reduce) {
       pb.elapsed += dt;
-      var per = pb.speed === 'fast' ? 0.7 : (pb.speed === 'slow' ? 2.2 : 1.3), idx = Math.min(3, Math.floor(pb.elapsed / per));
+      var per = pb.speed === 'fast' ? 0.7 : (pb.speed === 'slow' ? 4 : 1.3), idx = Math.min(3, Math.floor(pb.elapsed / per));
       pb.p = (idx + 1) * 0.25; S.veil = Math.max(0, 0.9 * (1 - (pb.elapsed - idx * per) / 0.35));
       if (pb.elapsed >= per * 4) { S.veil = 0; return finishPlayback(); }
     } else if (pb.pause > 0) {
       pb.pause -= dt;
-      if (pb.pause <= 0) { pb.moment = null; $('moment').hidden = true; }
+      if (pb.pause <= 0) endMoment();
     } else {
       pb.p = Math.min(1, pb.p + dt / DUR[pb.speed]);
       var m = pb.moments[pb.mi];
-      if (m && pb.p >= m.p) { pb.mi++; pb.moment = m; pb.pause = 1.5; pb.p = m.p; var mt = $('moment'); mt.textContent = m.text; mt.hidden = false; }
+      if (m && pb.p >= m.p) { pb.mi++; pb.moment = m; pb.pause = 3; pb.p = m.p; var mt = $('moment'); $('moment-txt').textContent = m.text; mt.hidden = false; }
       if (pb.p >= 1) return finishPlayback();
     }
     setPlaybackVisual(pb.p); updatePlaybackUI(pb.p);
     if (pb.moment) { var sp = renderer.screenOf(pb.moment.ref); if (sp) positionNear($('moment'), sp.x, sp.y - 62); }
   }
+  function endMoment() { var pb = S.pb; if (pb) { pb.pause = 0; pb.moment = null; } $('moment').hidden = true; }
   function positionNear(el, x, y) {
-    var w = el.offsetWidth || 160, W = window.innerWidth;
-    el.style.left = clamp(x - w / 2, 8, W - w - 8) + 'px'; el.style.top = Math.max(110, y) + 'px';
+    var w = el.offsetWidth || 160, h = el.offsetHeight || 90, W = window.innerWidth, H = window.innerHeight;
+    var pz = visRect('btn-pause'), minTop = pz ? pz.bottom + 8 : 110, sp = visRect('speed'), maxTop = (sp ? sp.top : H - 90) - h - 8;
+    el.style.left = clamp(x - w / 2, 8, W - w - 8) + 'px'; el.style.top = Math.round(clamp(y, minTop, Math.max(minTop, maxTop))) + 'px';
+  }
+  function togglePause() { if (!S.pb) return; S.paused = !S.paused; syncPause(); }
+  function syncPause() {
+    var t = S.paused ? '繼續' : '暫停', e = $('pause-txt'), ic = document.querySelector('#btn-pause .pz-ico');
+    if (e && e.textContent !== t) { e.textContent = t; if (ic) ic.textContent = S.paused ? '▶' : '❚❚'; }
   }
   function makeThumb() {
     try {
@@ -535,7 +664,7 @@
     var prevM = prevRec ? prevRec.metrics : S.tree.startMetrics;
     var isLast = S.finished && !S.tutorial;
     var d = {
-      year: rec.year, harvest: Math.round(rec.harvest), badges: UI.buildBadges(S.tree, rec, prevRec, pb.base), note: texts.length ? UI.firstSentence(texts[0].text, 30) : '',
+      year: rec.year, harvest: Math.round(rec.harvest), points: rec.points || null, cuts: rec.cutNotes || null, badges: UI.buildBadges(S.tree, rec, prevRec, pb.base), note: texts.length ? UI.firstSentence(texts[0].text, 30) : '',
       metrics: rec.metrics, prevMetrics: prevM, tutorial: !!S.tutorial, nextLabel: S.tutorial ? '下一步' : (isLast ? '看五年結算' : '下一個冬天')
     };
     S.phase = 'card'; applyPhase();
@@ -566,25 +695,32 @@
   // ---------- 結算與回顧 ----------
   function titleOf(score) { return score >= 80 ? '油茶職人' : (score >= 65 ? '修剪好手' : (score >= 50 ? '田間學徒' : '油茶新手')); }
   function finalData() {
-    var review = OC.metrics.finalReview(S.tree), di = diffInfo(S.difficulty);
-    var score = Math.min(100, Math.round(review.score * di.mult));
-    return { review: review, score: score, title: titleOf(score), stars: score >= 80 ? 3 : (score >= 65 ? 2 : 1), di: di };
+    var review = OC.metrics.finalReview(S.tree), di = diffInfo(S.difficulty), legacy = !S.tree.history.length || S.tree.history.some(function (r) { return !r.points; });
+    var raw, title, stars, score;
+    if (legacy) {
+      raw = review.score; score = Math.min(100, Math.round(raw * di.mult)); title = titleOf(score); stars = score >= 80 ? 3 : (score >= 65 ? 2 : 1);
+    } else {
+      raw = OC.score.total(S.tree).score; score = Math.min(100, Math.round(raw * di.mult));
+      var tt = OC.score.titleFor(score); title = tt.title; stars = tt.stars;
+    }
+    return { review: review, score: score, raw: raw, title: title, stars: stars, di: di, legacy: legacy };
   }
   function showFinal() {
     if (!S.tree) return;
     var fd = finalData(), key = S.scenarioId + ':' + S.difficulty, best = {}, prev;
-    try { best = JSON.parse(lsGet('oc.best') || '{}') || {}; } catch (e) { best = {}; }
+    try { best = JSON.parse(lsGet('oc.best2') || '{}') || {}; } catch (e) { best = {}; }
     prev = best[key];
     var isNew = prev != null && fd.score > prev;
-    if (prev == null || fd.score > prev) { best[key] = fd.score; lsSet('oc.best', JSON.stringify(best)); }
+    // 練習（教學）與舊版紀錄不寫入最佳紀錄
+    if (!S.tutorial && !fd.legacy && (prev == null || fd.score > prev)) { best[key] = fd.score; lsSet('oc.best2', JSON.stringify(best)); }
     S.final = fd;
     S.phase = 'final'; S.screen = 'field'; applyPhase();
     UI.finalCard($('card-root'), {
       scn: UI.SCN_LABEL[S.scenarioId] || S.scenarioId, diff: fd.di.label, score: fd.score, title: fd.title, stars: fd.stars, isNew: isNew, best: best[key],
-      harvests: S.tree.history.map(function (r) { return r.harvest; })
+      harvests: S.tree.history.map(function (r) { return r.harvest; }), yearPts: fd.legacy ? null : S.tree.history.map(function (r) { return { pts: r.points.total, max: r.points.max }; })
     }, {
       why: function () { location.hash = '#review'; },
-      image: function () { return OC.exporter.downloadResult(S.tree); },
+      image: function () { return OC.exporter.downloadResult(S.tree, S.final); },
       again: function () { UI.closeCard($('card-root')); start(S.scenarioId, S.seed, S.difficulty); },
       other: function () { UI.closeCard($('card-root')); S.phase = 'home'; location.hash = '#home'; }
     });
@@ -628,15 +764,15 @@
   // ---------- 焦點式教學 ----------
   var TUT = [null,
     { text: '冬天剪枝，看一年後樹怎麼回應。這棵是練習用的樹，不會留下紀錄。', kind: 'info', center: true },
-    { text: '**左右拖曳**可以轉動樹，從不同方向看。', kind: 'action', target: 'tree', pref: ['right', 'left', 'below', 'above'], swipe: true },
+    { text: '按 **左轉／右轉**，或左右拖曳，從不同方向看樹。', kind: 'action', target: '#rot-row', pref: ['left', 'above', 'below'], open: true },
     { text: '按這裡，**該處理的枝**會發黃光。', kind: 'action', target: '#btn-hints', pref: ['above'] },
-    { text: '**點一下**發光的枝，看看它是什麼枝。', kind: 'action', target: 'branch', pref: ['below', 'above', 'right', 'left'] },
+    { text: '按 **下一根**，系統會幫你選一根該處理的枝。', kind: 'action', target: 'next', pref: ['above', 'right'] },
     { text: '這裡告訴你**枝條類型**和**建議剪法**。', kind: 'info', target: '#info-panel', pref: ['left', 'above', 'below'] },
-    { text: '按 **剪**。也可以在枝上再點一下。', kind: 'action', target: '#ip-cut', pref: ['left', 'above'] },
+    { text: '按 **剪**。', kind: 'action', target: '#ip-cut', pref: ['left', 'above'] },
     { text: '剪了以後，**夏天密度**會下降、**剪掉的葉**會增加。剪掉的葉超過 25% 要小心。', kind: 'info', target: '#statebar', pref: ['below'] },
     { text: '不知道剪哪裡？按 **下一根**，再剪 1–2 根。', kind: 'action', target: 'next', pref: ['above', 'right'] },
     { text: '剪好了就按 **過一年**。', kind: 'action', target: '#btn-advance', pref: ['above', 'left'] },
-    { text: '練習結束！回到開場選一棵樹開始吧。', kind: 'end', center: true }
+    { text: '練習結束！練習不計分，回到開場選一棵樹開始吧。', kind: 'end', center: true }
   ];
   function startTutorial() {
     closeLeave(); closeMenu();
@@ -674,7 +810,6 @@
       });
       if (id == null) S.tree.branches.forEach(function (b) { if (id == null && b.order >= 2 && b.leaf > 0.5 && b.health !== 'dead') id = b.id; });
       T.target = id;
-      if (id != null) faceBranch(S.tree.branches.get(id));
     }
     if (n === 6) T.logAt = S.tree.log.length;
     if (n === 8) T.cuts0 = S.tree.log.length;
@@ -686,7 +821,7 @@
     var st = T.step;
     if (st === 2 && Math.abs(S.cam.yaw) > 30) tutAfter();
     else if (st === 3 && S.hintsOn) tutAfter();
-    else if (st === 4 && S.selected && S.selected.id === T.target) tutAfter();
+    else if (st === 4 && S.selected) tutAfter();
     else if (st === 6 && S.tree.log.length > T.logAt) tutAfter();
     else if (st === 8 && S.tree.log.length >= T.cuts0 + 1) tutAfter();
   }
@@ -713,7 +848,7 @@
     var W = window.innerWidth, H = window.innerHeight, cw = card.offsetWidth, ch = card.offsetHeight, M = 12, i, c;
     card.classList.toggle('center', !!center);
     if (center || !r) return;
-    var cx = r.l + r.w / 2, cy = r.t + r.h / 2, TOPMIN = W < 900 ? 150 : 96;
+    var cx = r.l + r.w / 2, cy = r.t + r.h / 2, TOPMIN = W < 900 ? Math.max(150, Math.round(hudInset().t) + 8) : 96;
     var cand = {
       below: { x: clamp(cx - cw / 2, M, W - cw - M), y: r.t + r.h + 16 },
       above: { x: clamp(cx - cw / 2, M, W - cw - M), y: r.t - ch - 16 },
@@ -749,13 +884,14 @@
     } else {
       hole.className = 'tut-hole';
       hole.style.cssText = 'left:' + r.l + 'px;top:' + r.t + 'px;width:' + r.w + 'px;height:' + r.h + 'px;border-radius:' + (r.round === 50 ? '50%' : r.round + 'px');
-      if (isInfo) { box(0, 0, 0, W, H); box(1, 0, 0, 0, 0); box(2, 0, 0, 0, 0); box(3, 0, 0, 0, 0); }
+      if (st.open) { box(0, 0, 0, 0, 0); box(1, 0, 0, 0, 0); box(2, 0, 0, 0, 0); box(3, 0, 0, 0, 0); }   // 步驟 2：拖曳樹也算數，不擋住其他地方
+      else if (isInfo) { box(0, 0, 0, W, H); box(1, 0, 0, 0, 0); box(2, 0, 0, 0, 0); box(3, 0, 0, 0, 0); }
       else {
         box(0, 0, 0, W, r.t); box(1, 0, r.t + r.h, W, H - r.t - r.h); box(2, 0, r.t, r.l, r.h); box(3, r.l + r.w, r.t, W - r.l - r.w, r.h);
       }
     }
     var tap = $('tut-tap');
-    if (r && !isInfo) { tap.hidden = false; tap.style.transform = 'translate(' + Math.round(r.l + r.w / 2 - 22) + 'px,' + Math.round(r.t + r.h / 2 - 22) + 'px)'; tap.classList.toggle('swipe', !!st.swipe); }
+    if (r && !isInfo) { tap.hidden = false; tap.style.transform = 'translate(' + Math.round(r.l + r.w / 2 - 22) + 'px,' + Math.round(r.t + r.h / 2 - 22) + 'px)'; tap.classList.toggle('swipe', false); }
     else tap.hidden = true;
     var pr = r;
     if (target === '#ip-cut') { var pe = $('info-panel'); if (pe && !pe.hidden) { var pb2 = pe.getBoundingClientRect(); pr = { l: pb2.left, t: pb2.top, w: pb2.width, h: pb2.height }; } }
@@ -813,24 +949,27 @@
         }
         return;
       }
-      if (cancel || S.phase !== 'winter' || S.screen !== 'field') return;
-      var touch = gg.type !== 'mouse', p = pos(e), hit = renderer.hitTest(p.x, p.y, touch);
+      if (cancel || S.screen !== 'field') return;
+      if (S.phase === 'playback' && S.pb) { togglePause(); return; }   // 點畫面空白處＝暫停／繼續
+      if (S.phase !== 'winter') return;
+      var touch = gg.type !== 'mouse', p = pos(e), hit;
+      if (touch) {
+        // 手指：半徑 32px 內有 2 根以上不同的枝 → 不猜，跳出選擇清單
+        var cands = distinctCands(renderer.hitCandidates(p.x, p.y, true));
+        // 有明顯最近的一根（很貼近手指，第二名又遠）就直接選；真的分不清才跳出清單
+        var clearWinner = cands.length >= 2 && cands[0].dist <= PICK_CLOSE && cands[1].dist - cands[0].dist >= PICK_GAP;
+        if (cands.length >= 2 && !clearWinner) { openPick(cands); return; }
+        hit = cands[0] || null;
+      } else hit = renderer.hitTest(p.x, p.y, false);
       if (!hit) { if (S.selected) { S.selected = null; updateAll(); resetPanIfIdle(); } return; }
-      var thinMax = OC.P.cut.thinMaxT.value;
-      // 第一次點：預設採用建議剪法（疏剪→基部、回縮→下方分叉處），其他枝照點的位置
-      var hb = S.tree.branches.get(hit.id), hj = hb ? UI.judge(S.tree, hb) : null, t0 = hit.t;
-      if (hj && hj.advice === 'thin') t0 = 0.05;
-      else if (hj && hj.advice === 'pullback') t0 = UI.pullbackT(S.tree, hb);
+      // 只有按「剪」才會剪：點同一根只是重新選取、（沒有建議剪點時）更新剪點位置
+      var t0 = defaultCutT(hit.id, hit.t);
       if (S.selected && S.selected.id === hit.id) {
-        // 同一根、點在剛才附近（28px 內）＝再點一下就剪；點在同一根的別處＝改選位置
-        var tp = S.selected.tap, near = tp && Math.abs(tp.x - p.x) < 28 && Math.abs(tp.y - p.y) < 28;
-        if (near) { doCut(hit.id, S.selected.t <= thinMax ? 0.05 : S.selected.t); return; }
-        S.selected.tap = { x: p.x, y: p.y };
-        if (!(hj && (hj.advice === 'thin' || hj.advice === 'pullback'))) { S.selected.t = hit.t; }
+        var hb = S.tree.branches.get(hit.id), hj = hb ? UI.judge(S.tree, hb) : null;
+        if (!(hj && (hj.advice === 'thin' || hj.advice === 'pullback'))) S.selected.t = hit.t;
         updateAll(); return;
       }
       selectBranch(hit.id, t0);
-      if (S.selected) S.selected.tap = { x: p.x, y: p.y };
     }
     cv.addEventListener('pointerup', function (e) { finish(e, false); });
     cv.addEventListener('pointercancel', function (e) { finish(e, true); });
@@ -847,6 +986,7 @@
   function openMenu() {
     UI.renderMenu($('menu'), {
       close: closeMenu, soundChanged: updateSoundBtn, inGame: S.screen === 'field' || S.screen === 'review',
+      big: function () { return S.big; }, toggleBig: toggleBig,
       home: function () { closeMenu(); requestLeave(); },
       tutorial: function () { closeMenu(); if (S.pb) { abortPlayback(); save(); } startTutorial(); }
     });
@@ -862,10 +1002,15 @@
     $('btn-hints').addEventListener('click', function () { S.hintsOn = !S.hintsOn; computeGlow(); updateAll(); });
     $('btn-height').addEventListener('click', function () { if (S.phase !== 'winter') { toast('冬天才能量'); return; } setHeight(!S.showHeight); });
     $('btn-light').addEventListener('click', function () { S.overlay = S.overlay === 'light' ? 'none' : 'light'; updateAll(); });
+    bindRot('btn-rot-l', 1); bindRot('btn-rot-r', -1);
+    $('btn-bigtext').addEventListener('click', toggleBig);
+    $('cut-undo').addEventListener('click', function () { doUndo(); hideCutBar(); });
+    $('btn-pause').addEventListener('click', togglePause);
+    $('moment-ok').addEventListener('click', endMoment);
     $('btn-zoom-in').addEventListener('click', function () { zoomAt(zBase() + 0.25, null, null, 0.18); });
     $('btn-zoom-out').addEventListener('click', function () { zoomAt(zBase() - 0.25, null, null, 0.18); });
     $('btn-exit').addEventListener('click', requestLeave);
-    $('statebar').addEventListener('click', function (e) { if (window.innerWidth < 900 && e.target.closest('.sb-cell')) $('statebar').classList.toggle('open'); });
+    $('statebar').addEventListener('click', function (e) { if (window.innerWidth < 900 && e.target.closest('.sb-cell')) { $('statebar').classList.toggle('open'); layoutHud(); } });
     $('btn-menu').addEventListener('click', function () { if ($('menu').hidden) openMenu(); else closeMenu(); });
     $('btn-sound').addEventListener('click', function () { AU.cycle(); updateSoundBtn(); });
     $('menu').addEventListener('click', function (e) { if (e.target === $('menu') || (e.target.closest && e.target.closest('a.menu-row'))) closeMenu(); });
@@ -895,11 +1040,16 @@
     window.addEventListener('resize', onResize);
     try { var mq = window.matchMedia('(prefers-color-scheme: dark)'); if (mq.addEventListener) mq.addEventListener('change', function () { renderer.refreshColors(); dirty = true; }); } catch (e) { }
   }
+  var safeCache = null;
   function layoutSafe() {
     var W = window.innerWidth, H = window.innerHeight, safe = { l: 0, r: 0, t: 0, b: 0 };
-    if (S.screen === 'home') { if (W >= 760) safe.r = Math.min(W * 0.42, 470); else safe.b = Math.min(H * 0.56, 480); }
-    else if (W >= 900) { safe.r = 70; safe.t = 56; }
-    else safe.t = 92;
+    if (S.screen === 'home') { safeCache = null; if (W >= 760) safe.r = Math.min(W * 0.42, 470); else safe.b = Math.min(H * 0.56, 480); return safe; }
+    // 說明面板（手機抽屜）開著時底部列會隱藏，沿用先前量到的安全區，避免樹被重新縮放
+    if ($('app').classList.contains('has-panel') && safeCache && safeCache.w === W + 'x' + H) return safeCache.v;
+    var hi = hudInset();
+    if (W >= 900) { safe.r = 90; safe.t = Math.max(64, Math.round(hi.t) + 4); }
+    else { safe.t = Math.max(92, Math.round(hi.t) + 6 + (S.phase === 'winter' ? 52 : 0)); safe.b = Math.round(hi.b) + 6; safe.r = 66; }
+    if (hi.t > 0) safeCache = { w: W + 'x' + H, v: safe };
     return safe;
   }
   var lastSafeKey = '';
@@ -912,7 +1062,7 @@
     setTimeout(function () { renderer.warm(); }, 30);
     dirty = true;
   }
-  function onResize() { lastSafeKey = ''; applyLayout(); layoutTut(); if (S.selected) updatePanel(); }
+  function onResize() { lastSafeKey = ''; layoutHud(); applyLayout(); layoutTut(); if (S.selected) updatePanel(); }
 
   // ---------- 路由 ----------
   function gameActive() { return !!S.tree && (S.phase === 'winter' || S.phase === 'playback' || S.phase === 'card' || S.phase === 'final'); }
@@ -962,7 +1112,7 @@
       var sh = $('screen-' + name); sh.scrollTop = 0;
     }
     lastSafeKey = ''; applyLayout();
-    applyPhase(); if (S.tree && name === 'field') updateAll();
+    applyPhase(); if (S.tree && name === 'field') { updateAll(); safeCache = null; lastSafeKey = ''; applyLayout(); }
     $('stage').style.visibility = (name === 'guide' || name === 'notes' || name === 'review') ? 'hidden' : 'visible';
     dirty = true;
   }
@@ -971,7 +1121,7 @@
     var sc = null; try { sc = JSON.parse(lsGet('oc.pick') || 'null'); } catch (e) { }
     if (sc && sc.scn && OC.scenarios.find(sc.scn)) S.pick = { scn: sc.scn, diff: ['easy', 'normal', 'hard'].indexOf(sc.diff) >= 0 ? sc.diff : 'normal' };
     UI.renderHome($('screen-home'), {
-      pick: S.pick, hasSave: !!loadSave(), tutorialDone: lsGet('oc.tutorialDone') === '1',
+      pick: S.pick, hasSave: !!loadSave(), tutorialDone: lsGet('oc.tutorialDone') === '1', big: S.big, toggleBig: toggleBig,
       onPick: function (p) { S.pick = { scn: p.scn, diff: p.diff }; lsSet('oc.pick', JSON.stringify(S.pick)); },
       start: function () { S.phase = 'winter'; start(S.pick.scn, null, S.pick.diff); },
       tutorial: startTutorial, resume: resume
@@ -988,7 +1138,9 @@
     if (S.pb && !S.paused) stepPlayback(dt);
     if (S.screen === 'field') {
       var yawKey = Math.round(S.cam.yaw * 10);
-      if (frame.yk !== yawKey) { frame.yk = yawKey; var nd = document.getElementById('compass-needle'); if (nd) nd.setAttribute('transform', 'rotate(' + (-S.cam.yaw).toFixed(1) + ')'); if (S.tutorial) tutCheck(); }
+      if (S.rotHold) { S.cam.yaw += S.rotHold * 110 * dt; dirty = true; }
+      if (frame.yk !== yawKey) { frame.yk = yawKey; updateDir(); if (S.tutorial) tutCheck(); }
+      if (S.pb) syncPause(); else if (S.paused === false && $('pause-txt').textContent !== '暫停') syncPause();
       if (S.tutorial) layoutTut();
     }
     var always = S.screen === 'home' || S.pb || (S.glow && S.glow.size && S.screen === 'field') || renderer.busy || S.overlay === 'vigor';
@@ -998,19 +1150,20 @@
 
   function boot() {
     TR = OC.tree; UI = OC.ui; AU = OC.audio; $ = UI.$;
-    fetch('data/rules.json').then(function (r) { return r.json(); }).then(function (data) {
-      rules = data;
+    Promise.all([fetch('data/rules.json').then(function (r) { return r.json(); }), fetch('data/scoring.json').then(function (r) { return r.json(); })]).then(function (both) {
+      var data = both[0]; rules = data; OC.score.init(both[1]);
       P = OC.sim.params(rules); TR.setParams(P);
       OC.metrics.setRules(rules); OC.exporter.setRules(rules); OC.scenarios.init(rules.scenarios); UI.init(rules);
       renderer = OC.render.create($('stage'));
       try { S.album = JSON.parse(lsGet('oc.album') || '[]'); } catch (e) { S.album = []; }
       $('tut-tap').appendChild(UI.handSVG());
+      applyBigText(lsGet('oc.bigText') === '1', false);
       bindCanvas(); bindUI(); updateSoundBtn();
       if ('ResizeObserver' in window) new ResizeObserver(function () { onResize(); }).observe($('stage'));
       S.retrySnapshot = null;
       window.OCApp = {
-        S: S, start: start, advance: advance, startTutorial: startTutorial, renderer: renderer, route: route, showFinal: showFinal, doCut: doCut, audio: AU,
-        nextBranch: nextBranch, setHeight: setHeight, camTo: camTo, requestLeave: requestLeave, tutGo: tutGo, selectBranch: selectBranch
+        distinctCands: distinctCands, visualAt: OC.season.visualAt, seek: function (p) { if (!S.pb) return; S.paused = true; S.pb.p = p; S.pb.pause = 0; S.pb.moment = null; $('moment').hidden = true; setPlaybackVisual(p); updatePlaybackUI(p); dirty = true; }, S: S, start: start, advance: advance, startTutorial: startTutorial, renderer: renderer, route: route, showFinal: showFinal, doCut: doCut, audio: AU,
+        nextBranch: nextBranch, setHeight: setHeight, camTo: camTo, requestLeave: requestLeave, tutGo: tutGo, selectBranch: selectBranch, rotStep: rotStep, dirName: dirName, openPick: openPick, closePick: closePick, applyBigText: applyBigText, togglePause: togglePause, layoutHud: layoutHud
       };
       route();
       requestAnimationFrame(frame);

@@ -175,6 +175,15 @@
     for (k in overlapSet) tree.branches.get(+k).flags.push('overlap');
   }
 
+  // 枝枯死時，連同底下整串一起枯死（枯枝上不會還有活葉與花芽）。回傳新增的枯死枝數
+  function killSubtree(tree, id) {
+    var n = 0;
+    collectSubtree(tree, id).concat([id]).forEach(function (x) {
+      var b = tree.branches.get(x);
+      if (b && b.health !== 'dead') { b.health = 'dead'; b.leaf = 0; b.buds = 0; n++; }
+    });
+    return n;
+  }
   function collectSubtree(tree, id) {
     var out = [], stack = [id];
     while (stack.length) {
@@ -212,6 +221,7 @@
     var thin = t <= thinMax;
     if (!thin && t >= 0.97) return { ok: false, reason: '剪點太靠近枝端，沒有可以剪掉的部分。' };
     var act = { type: 'cut', mode: thin ? 'thin' : 'head', branchId: branchId, t: t, removed: [], prev: null, leafRemoved: 0, fruits: [], flowers: [], parentId: b.parentId, year: tree.year };
+    act.rating = OC.score ? OC.score.rateCut(tree, b, thin) : null; // 剪下前先替這一刀打分（復原時隨 log 一起移除）
     var removeIds = [];
     if (thin) {
       removeIds = collectSubtree(tree, branchId);
@@ -302,7 +312,7 @@
 
   OC.tree = {
     setParams: setParams, create: create, addBranch: addBranch, recompute: recompute, classify: classify,
-    cut: cut, undo: undo, clone: clone, subtreeLeaf: subtreeLeaf, totalLeaf: totalLeaf, collectSubtree: collectSubtree,
+    cut: cut, undo: undo, clone: clone, subtreeLeaf: subtreeLeaf, totalLeaf: totalLeaf, collectSubtree: collectSubtree, killSubtree: killSubtree,
     toJSON: toJSON, fromJSON: fromJSON, dirOf: dirOf, segDist: segDist,
     height: function (tree) { var h = 0; tree.branches.forEach(function (b) { if (b.p1.z > h) h = b.p1.z; }); return h; }
   };

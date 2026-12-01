@@ -194,7 +194,12 @@
       if (b.leaf <= 0 && b.health !== 'weak') continue;
       if (b.light < P.shade.weakLight.value) {
         b.shadeYears++;
-        if (b.shadeYears >= P.shade.deadYears.value) { b.health = 'dead'; b.leaf = 0; b.buds = 0; deadNew++; }
+        if (b.shadeYears >= P.shade.deadYears.value) {
+          // 從枝梢開始枯：底下的小枝都枯了，這一根才會枯（枯枝底下不會留下活枝）；還有活枝時先維持病弱
+          var kidsAlive = b.children.some(function (cid) { var c = tree.branches.get(cid); return c && c.health !== 'dead'; });
+          if (!kidsAlive) deadNew += tr.killSubtree(tree, b.id);
+          else if (b.health === 'healthy') { b.health = 'weak'; b.leaf *= a.weakLeaf.value; }
+        }
         else if (b.shadeYears >= a.weakYears.value && b.health === 'healthy') { b.health = 'weak'; b.leaf *= a.weakLeaf.value; }
       } else {
         b.shadeYears = 0;
@@ -275,6 +280,7 @@
     var a = A(P), tr = OC.tree;
     opts = opts || {};
     var stages = [];
+    var skill = OC.score ? OC.score.winterSkill(tree) : null; // 剪枝分：趁冬天的修剪紀錄還在時先算
     var r1 = advanceSeason(tree, P, rng); if (opts.onSeason) opts.onSeason('spring', tree, r1);
     var r2 = advanceSeason(tree, P, rng); if (opts.onSeason) opts.onSeason('summer', tree, r2);
     var r3 = advanceSeason(tree, P, rng); if (opts.onSeason) opts.onSeason('autumn', tree, r3);
@@ -301,6 +307,7 @@
     rec.leafTotal = tr.totalLeaf(tree);
     rec.height = Math.round(tr.height(tree));
     rec.score = OC.metrics.score(rec.metrics);
+    if (skill) rec.points = OC.score.yearPoints(tree, skill, rec.metrics);
     tree.log = [];
     tree.season = 'winter';
     tree.year += 1; tree.age += 1;

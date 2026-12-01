@@ -2,11 +2,12 @@
 var fs = require('fs'), path = require('path');
 var APP = path.join(__dirname, '..', 'public', 'pruning-sim');
 // 以 vm 載入（repo 的 package.json 為 type:module，不能直接 require 這些 classic script）
-['rng', 'tree', 'scenarios', 'sim', 'metrics'].forEach(function (f) { require('vm').runInThisContext(fs.readFileSync(path.join(APP, 'js', f + '.js'), 'utf8'), { filename: f + '.js' }); });
+['rng', 'tree', 'scenarios', 'sim', 'metrics', 'score'].forEach(function (f) { require('vm').runInThisContext(fs.readFileSync(path.join(APP, 'js', f + '.js'), 'utf8'), { filename: f + '.js' }); });
 var OC = globalThis.OC;
 var rules = JSON.parse(fs.readFileSync(path.join(APP, 'data', 'rules.json'), 'utf8'));
 var P = OC.sim.params(rules);
 OC.tree.setParams(P); OC.metrics.setRules(rules); OC.scenarios.init(rules.scenarios);
+var scoring = JSON.parse(fs.readFileSync(path.join(APP, 'data', 'scoring.json'), 'utf8')); OC.score.init(scoring);
 var TR = OC.tree, results = [];
 
 function J(t) { return JSON.stringify(TR.toJSON(t)); }
@@ -203,6 +204,99 @@ test('T15', 'harvestEase 依果實著生高度', function () {
   }
   var a = easeWith(true), b = easeWith(false);
   assert(a > b, 'low ' + a.toFixed(1) + ' high ' + b.toFixed(1));
+});
+
+test('T16', '枯枝底下沒有活葉或花芽；剪枯枝不帶走花芽（四種情境、五年）', function () {
+  function check(t, tag) {
+    t.branches.forEach(function (b) {
+      if (b.health === 'dead') {
+        assert(b.leaf === 0 && !(b.buds > 0), tag + ' 枯枝 ' + b.id + ' 仍有葉或花芽');
+        b.children.forEach(function (cid) { assert(t.branches.get(cid).health === 'dead', tag + ' 枯枝 ' + b.id + ' 底下的枝 ' + cid + ' 還活著'); });
+      }
+    });
+  }
+  ['young', 'early', 'mature', 'old'].forEach(function (id) {
+    var t = mk(id, 777);
+    check(t, id + ' 初始');
+    var dead = null;
+    t.branches.forEach(function (b) { if (!dead && b.health === 'dead' && b.order >= 2) dead = b; });
+    if (dead) {
+      var sub = TR.collectSubtree(t, dead.id), buds = 0;
+      sub.concat([dead.id]).forEach(function (x) { buds += t.branches.get(x).buds || 0; });
+      assert(buds === 0, id + ' 剪枯枝會帶走花芽 ' + buds);
+    }
+    for (var y = 0; y < 5; y++) { yr(t); check(t, id + ' 第 ' + (y + 1) + ' 年'); }
+  });
+});
+
+test('T17', '計分：單刀判定正確、復原會移除分數、年度分數在範圍內', function () {
+  var SC = OC.score, t = mk('mature', 5);
+  var dead = null, healthyFruit = null;
+  t.branches.forEach(function (b) {
+    if (!dead && b.order >= 2 && b.health === 'dead') dead = b;
+    if (!healthyFruit && b.order >= 2 && b.health === 'healthy' && b.buds >= scoring.cut.fruitingBuds && SC.verdict(t, b).verdict === 'keep') healthyFruit = b;
+  });
+  assert(dead && healthyFruit, '找不到測試用的枯枝或結果枝');
+  TR.cut(t, dead.id, 0.05);
+  assert(t.log[t.log.length - 1].rating.kind === 'good' && t.log[t.log.length - 1].rating.pts === scoring.cut.good, '剪枯枝應為 good');
+  TR.cut(t, healthyFruit.id, 0.05);
+  assert(t.log[t.log.length - 1].rating.kind === 'keepFruiting', '剪結果枝應為 keepFruiting');
+  TR.undo(t);
+  assert(t.log.length === 1, '復原後 log 應少一筆（分數跟著移除）');
+  var sc1 = null; t.branches.forEach(function (b) { if (!sc1 && b.order === 1 && b.health !== 'dead') sc1 = b; });
+  TR.cut(t, sc1.id, 0.05);
+  assert(t.log[t.log.length - 1].rating.kind === 'frame', '剪主枝應為 frame（骨架枝）');
+  ['young', 'early', 'mature', 'old'].forEach(function (id) {
+    var u = mk(id, 9), tot = 0, mx = 0;
+    for (var y = 0; y < 5; y++) { var r = yr(u); assert(r.points, id + ' 缺少年度分數'); assert(r.points.total >= 0 && r.points.total <= r.points.max, id + ' 年度分數超出範圍'); tot += r.points.total; mx += r.points.max; }
+    assert(mx === 100, id + ' 五年滿分應為 100，實際 ' + mx);
+    assert(SC.total(u).score === tot, id + ' 總分不一致');
+  });
+});
+
+test('T18', '計分：認真剪明顯高於不修剪與亂剪（成年樹、初結果期、老樹）', function () {
+  var SC = OC.score;
+  function acts(t) {
+    var out = [];
+    t.branches.forEach(function (b) {
+      if (b.order < 1) return; var v = SC.verdict(t, b); if (v.verdict !== 'act') return;
+      var a = t.branches.get(b.parentId), skip = false;
+      while (a) { if (a.order >= 1 && SC.verdict(t, a).verdict === 'act') { skip = true; break; } a = t.branches.get(a.parentId); }
+      if (!skip) out.push({ b: b, v: v });
+    });
+    return out.sort(function (x, y) { return (x.b.health === 'dead' ? 0 : 1) - (y.b.health === 'dead' ? 0 : 1) || y.b.length - x.b.length; });
+  }
+  function run(id, seed, mode) {
+    var t = mk(id, seed); TR.recompute(t); OC.metrics.computeLight(t);
+    for (var y = 0; y < 5; y++) {
+      t.winterLeaf0 = TR.totalLeaf(t);
+      if (mode === 'good') {
+        var cap = id === 'old' ? 0.25 : 0.12;
+        for (var n = 0; n < 12; n++) {
+          var list = acts(t), pick = null, loss = t.log.reduce(function (s, a) { return s + a.leafRemoved; }, 0) / (t.winterLeaf0 || 1);
+          for (var i = 0; i < list.length; i++) if (loss + (list[i].b.leaf || 0) / (t.winterLeaf0 || 1) <= cap) { pick = list[i]; break; }
+          if (!pick) break;
+          var b = pick.b, dz = b.p1.z - b.p0.z, lim = P.height.target.value - 10;
+          TR.cut(t, b.id, pick.v.advice === 'pullback' ? (b.p0.z >= lim || dz <= 0 ? 0.05 : Math.max(0.2, Math.min(0.9, (lim - b.p0.z) / dz))) : 0.05);
+        }
+      } else if (mode === 'wrong') {
+        var cand = []; t.branches.forEach(function (b) { if (b.order >= 2 && SC.verdict(t, b).verdict === 'keep' && b.leaf > 0.5) cand.push(b); });
+        cand.sort(function (x, y) { return (y.buds || 0) - (x.buds || 0); });
+        for (var k = 0; k < 4 && k < cand.length; k++) if (t.branches.get(cand[k].id)) TR.cut(t, cand[k].id, 0.05);
+      }
+      TR.recompute(t); OC.metrics.computeLight(t);
+      OC.sim.advanceYear(t, P, OC.rng(t.seed + t.year)); TR.recompute(t); OC.metrics.computeLight(t);
+    }
+    return SC.total(t).score;
+  }
+  ['early', 'mature', 'old'].forEach(function (id) {
+    var g = 0, n = 0, w = 0, seeds = [11, 22, 33, 44];
+    seeds.forEach(function (sd) { g += run(id, sd, 'good'); n += run(id, sd, 'none'); w += run(id, sd, 'wrong'); });
+    g /= seeds.length; n /= seeds.length; w /= seeds.length;
+    assert(g - n >= 25, id + '：認真剪 ' + g.toFixed(0) + ' 與不修剪 ' + n.toFixed(0) + ' 差距不到 25 分');
+    assert(g - w >= 25, id + '：認真剪 ' + g.toFixed(0) + ' 與亂剪 ' + w.toFixed(0) + ' 差距不到 25 分');
+    assert(g >= 55, id + '：認真剪只有 ' + g.toFixed(0) + ' 分');
+  });
 });
 
 var failed = results.filter(function (r) { return !r.ok; });

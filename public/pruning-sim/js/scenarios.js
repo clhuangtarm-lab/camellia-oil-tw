@@ -112,9 +112,11 @@
       });
       // 枯枝
       var cands = laterals.concat(shootList);
+      var deadPick = [];
       cands.forEach(function (c) {
-        if (r.next() < (g.deadRatio || 0)) { c.health = 'dead'; c.leaf = 0; }
+        if (r.next() < (g.deadRatio || 0)) deadPick.push(c.id);
       });
+      deadPick.forEach(function (cid) { TR.killSubtree(tree, cid); }); // 枯枝底下的小枝也一起枯死
       TR.recompute(tree);
       // 初始果實與花芽
       var live = shootList.filter(function (x) { return x.health !== 'dead' && x.leaf > 0; });

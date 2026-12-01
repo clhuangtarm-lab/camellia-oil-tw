@@ -27,61 +27,80 @@
       <div id="hud-dots" class="dots" role="img" aria-label="五個冬天的進度"></div>
     </div>
     <div id="statebar" class="statebar" role="group" aria-label="樹況">
-      <button type="button" class="sb-cell" id="sb-density" data-lv="good" aria-label="夏天會多密">
-        <i class="sb-dot"></i><span class="sb-short">夏天</span><span class="sb-lab">夏天會多密</span>
+      <button type="button" class="sb-cell" id="sb-density" data-lv="good" aria-label="夏天長密了嗎">
+        <i class="sb-dot"></i><span class="sb-short">夏天密度</span><span class="sb-lab">夏天長密了嗎</span>
         <span class="sb-track dens"><i class="sb-band"></i><i id="sb-density-mark" class="sb-mark"></i></span>
         <span class="sb-txt" id="sb-density-txt">—</span>
       </button>
-      <button type="button" class="sb-cell" id="sb-loss" data-tier="low" aria-label="剪掉的葉">
-        <i class="sb-dot"></i><span class="sb-short">剪葉</span><span class="sb-lab">剪掉的葉</span>
+      <button type="button" class="sb-cell" id="sb-loss" data-tier="low" aria-label="剪掉的葉子">
+        <i class="sb-dot"></i><span class="sb-short">剪掉的葉子</span><span class="sb-lab">剪掉的葉子</span>
         <span class="sb-track"><i id="sb-loss-fill" class="sb-fill"></i><i id="sb-loss-prev" class="sb-prev"></i><b class="sb-tick" style="left:20.8%"></b><b class="sb-tick" style="left:41.7%"></b><b class="sb-tick" style="left:83.3%"></b></span>
         <span class="sb-txt num" id="sb-loss-txt">0%</span>
       </button>
       <div class="sb-cell" id="sb-buds">
-        <i class="sb-dot"></i><span class="sb-short">花芽</span><span class="sb-lab">明年花芽</span>
+        <i class="sb-dot"></i><span class="sb-short">明年花芽</span><span class="sb-lab">明年花芽</span>
         <span class="sb-txt num" id="sb-buds-txt">—</span>
       </div>
     </div>
     <div id="coach" class="coach" hidden>
       <div class="coach-main" id="coach-main"></div>
       <div class="coach-pills" id="coach-pills"></div>
+      <div class="pts-pill" id="pts-pill">今年剪枝 0 分</div>
     </div>
 
     <div id="counters" class="counters" hidden>
       <span class="cnt" id="cnt-fruit">茶果 <b class="num">0</b></span>
       <span class="cnt" id="cnt-flower">花 <b class="num">0</b></span>
+      <span class="cnt" id="cnt-set">新果 <b class="num">0</b></span>
     </div>
     <div id="timeline" class="timeline" hidden>
-      <ol class="tl-nodes"><li data-i="0">春梢</li><li data-i="1">花芽</li><li data-i="2">採收</li><li data-i="3">開花</li></ol>
+      <ol class="tl-nodes"><li data-i="0">春梢</li><li data-i="1">花芽</li><li data-i="2">採收</li><li data-i="3">開花結果</li></ol>
       <div class="tl-track"><i id="tl-fill"></i></div>
       <div id="tl-desc" class="tl-desc"></div>
     </div>
-    <div id="moment" class="moment" hidden></div>
+    <button type="button" id="btn-pause" class="pause-btn" hidden><span class="pz-ico" aria-hidden="true">❚❚</span><span id="pause-txt">暫停</span></button>
+    <div id="moment" class="moment" hidden><span id="moment-txt" class="moment-txt"></span><button type="button" id="moment-ok" class="btn moment-ok">知道了</button></div>
 
     <aside id="info-panel" class="ipanel" hidden aria-label="枝條說明"></aside>
 
-    <button type="button" id="btn-next" class="next-btn" aria-label="下一根"><span class="nx-ico" aria-hidden="true">›</span><span class="nx-txt">下一根</span></button>
+    <div id="pick-root" class="pick-root" hidden></div>
+
+    <div id="hud-bl" class="hud-bl">
+      <button type="button" id="btn-next" class="next-btn" aria-label="下一根"><span class="nx-ico" aria-hidden="true">›</span><span class="nx-txt">下一根</span></button>
+      <button type="button" class="btn hint-btn" id="btn-hints" aria-pressed="false"><span class="hb-txt">該處理的枝</span><b class="hb-badge num" id="hint-n">0</b></button>
+    </div>
+    <div id="cut-bar" class="cut-bar" role="status" hidden><span class="cb-msg"><b>已剪下</b><span id="cut-note" class="cb-note"></span></span><button type="button" class="btn cut-undo" id="cut-undo"><span aria-hidden="true">↶ </span>復原</button></div>
     <div id="hud-bar" class="hud-bar">
       <button type="button" class="btn" id="btn-undo"><span aria-hidden="true">↶ </span>復原</button>
-      <button type="button" class="btn hint-btn" id="btn-hints" aria-pressed="false"><span class="hb-txt">該處理的枝</span><b class="hb-badge num" id="hint-n">0</b></button>
       <button type="button" class="btn primary" id="btn-advance">過一年 ▶</button>
     </div>
     <div id="hud-br" class="hud-br">
-      <div id="compass" class="compass" role="img" aria-label="方位"><svg viewBox="-24 -24 48 48" aria-hidden="true"><circle r="21" fill="rgba(255,253,246,.94)" stroke="rgba(122,86,56,.35)" stroke-width="1.5"/><g id="compass-needle"><path d="M0 -17L5 2L0 -1L-5 2Z" fill="#B5532F"/><path d="M0 17L4 3L0 0L-4 3Z" fill="#7A5638" opacity=".55"/><text x="0" y="-9.500" text-anchor="middle" font-size="9" font-weight="700" fill="#fff" stroke="none">N</text></g></svg></div>
-      <button type="button" class="chip-btn zoom-btn" id="btn-zoom-in" aria-label="放大">＋</button>
-      <button type="button" class="chip-btn zoom-btn" id="btn-zoom-out" aria-label="縮小">－</button>
-      <button type="button" class="chip-btn" id="btn-height" aria-pressed="false"><svg class="cb-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v18M7 5h6M7 9h4M7 13h6M7 17h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><path d="M18 8l-2.500 3h5zM18 16l-2.500-3h5z" fill="currentColor"/></svg><span class="cb-txt">量高度</span></button>
-      <button type="button" class="chip-btn" id="btn-light" aria-pressed="false"><svg class="cb-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.500" fill="currentColor"/><path d="M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M18.700 5.300l-2.100 2.100M7.400 16.600l-2.100 2.100" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="cb-txt">光照</span></button>
+      <div class="grp grp-view">
+        <div id="dir-pill" class="dir-pill" role="status" aria-live="polite">正面</div>
+        <div class="grp-row">
+          <button type="button" class="chip-btn zoom-btn" id="btn-zoom-in" aria-label="放大">＋</button>
+          <button type="button" class="chip-btn zoom-btn" id="btn-zoom-out" aria-label="縮小">－</button>
+        </div>
+        <div class="grp-row" id="rot-row">
+          <button type="button" class="chip-btn rot-btn" id="btn-rot-l"><span class="rb-ico" aria-hidden="true">⟲</span><span class="rb-txt">左轉</span></button>
+          <button type="button" class="chip-btn rot-btn" id="btn-rot-r"><span class="rb-ico" aria-hidden="true">⟳</span><span class="rb-txt">右轉</span></button>
+        </div>
+      </div>
+      <div class="grp grp-tool">
+        <button type="button" class="chip-btn tool-btn" id="btn-height" aria-pressed="false"><svg class="cb-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v18M7 5h6M7 9h4M7 13h6M7 17h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><path d="M18 8l-2.500 3h5zM18 16l-2.500-3h5z" fill="currentColor"/></svg><span class="cb-txt">量高度</span></button>
+        <button type="button" class="chip-btn tool-btn" id="btn-light" aria-pressed="false"><svg class="cb-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.500" fill="currentColor"/><path d="M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M18.700 5.300l-2.100 2.100M7.400 16.600l-2.100 2.100" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="cb-txt">光照</span></button>
+      </div>
     </div>
     <div id="speed" class="speed" hidden>
-      <button type="button" data-sp="slow" aria-pressed="false">慢</button><button type="button" data-sp="mid" aria-pressed="true">中</button><button type="button" data-sp="fast" aria-pressed="false">快</button><button type="button" id="btn-skip" class="skip">略過</button>
+      <button type="button" data-sp="slow" aria-pressed="true">慢</button><button type="button" data-sp="mid" aria-pressed="false">中</button><button type="button" data-sp="fast" aria-pressed="false">快</button><button type="button" id="btn-skip" class="skip">跳到結果</button>
     </div>
   </section>
 
   <div id="topright" class="topright" hidden>
-    <button type="button" id="btn-exit" class="exit-btn" aria-label="離開"><span aria-hidden="true">✕</span> <span id="exit-txt">離開</span></button>
-    <button type="button" id="btn-sound" class="round-btn" aria-label="聲音"></button>
-    <button type="button" id="btn-menu" class="round-btn" aria-label="選單">☰</button>
+    <button type="button" id="btn-bigtext" class="hud-btn bigtext-btn" aria-pressed="false"><span id="bigtext-txt">大字</span></button>
+    <button type="button" id="btn-exit" class="hud-btn exit-btn" aria-label="離開"><span aria-hidden="true">✕</span> <span id="exit-txt">離開</span></button>
+    <button type="button" id="btn-sound" class="hud-btn sound-btn"></button>
+    <button type="button" id="btn-menu" class="hud-btn menu-btn"><span aria-hidden="true">☰</span> <span>選單</span></button>
   </div>
 
   <div id="card-root" hidden></div>
@@ -95,7 +114,7 @@
     <div id="tut-tap" class="tut-tap" hidden><i></i><i></i></div>
     <div id="tut-card" class="tut-card" role="dialog" aria-label="教學">
       <p id="tut-text" class="tut-text"></p>
-      <div class="tut-foot"><span id="tut-n" class="num tut-n"></span><button type="button" id="tut-next" class="btn primary">下一步</button><span id="tut-do" class="tut-do">做做看</span></div>
+      <div class="tut-foot"><span id="tut-n" class="num tut-n"></span><button type="button" id="tut-next" class="btn primary tut-nextbtn">下一步</button><span id="tut-do" class="tut-do">做做看</span></div>
     </div>
   </div>
 
@@ -114,6 +133,8 @@
 <script src="js/scenarios.js"></script>
 <script src="js/sim.js"></script>
 <script src="js/metrics.js"></script>
+<script src="js/score.js"></script>
+<script src="js/season.js"></script>
 <script src="js/icons.js"></script>
 <script src="js/render.js"></script>
 <script src="js/export.js"></script>
