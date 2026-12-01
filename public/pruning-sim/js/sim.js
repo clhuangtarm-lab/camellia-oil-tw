@@ -194,7 +194,12 @@
       if (b.leaf <= 0 && b.health !== 'weak') continue;
       if (b.light < P.shade.weakLight.value) {
         b.shadeYears++;
-        if (b.shadeYears >= P.shade.deadYears.value) { b.health = 'dead'; b.leaf = 0; b.buds = 0; deadNew++; }
+        if (b.shadeYears >= P.shade.deadYears.value) {
+          // 從枝梢開始枯：底下的小枝都枯了，這一根才會枯（枯枝底下不會留下活枝）；還有活枝時先維持病弱
+          var kidsAlive = b.children.some(function (cid) { var c = tree.branches.get(cid); return c && c.health !== 'dead'; });
+          if (!kidsAlive) deadNew += tr.killSubtree(tree, b.id);
+          else if (b.health === 'healthy') { b.health = 'weak'; b.leaf *= a.weakLeaf.value; }
+        }
         else if (b.shadeYears >= a.weakYears.value && b.health === 'healthy') { b.health = 'weak'; b.leaf *= a.weakLeaf.value; }
       } else {
         b.shadeYears = 0;

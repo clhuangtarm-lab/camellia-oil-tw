@@ -175,6 +175,15 @@
     for (k in overlapSet) tree.branches.get(+k).flags.push('overlap');
   }
 
+  // 枝枯死時，連同底下整串一起枯死（枯枝上不會還有活葉與花芽）。回傳新增的枯死枝數
+  function killSubtree(tree, id) {
+    var n = 0;
+    collectSubtree(tree, id).concat([id]).forEach(function (x) {
+      var b = tree.branches.get(x);
+      if (b && b.health !== 'dead') { b.health = 'dead'; b.leaf = 0; b.buds = 0; n++; }
+    });
+    return n;
+  }
   function collectSubtree(tree, id) {
     var out = [], stack = [id];
     while (stack.length) {
@@ -302,7 +311,7 @@
 
   OC.tree = {
     setParams: setParams, create: create, addBranch: addBranch, recompute: recompute, classify: classify,
-    cut: cut, undo: undo, clone: clone, subtreeLeaf: subtreeLeaf, totalLeaf: totalLeaf, collectSubtree: collectSubtree,
+    cut: cut, undo: undo, clone: clone, subtreeLeaf: subtreeLeaf, totalLeaf: totalLeaf, collectSubtree: collectSubtree, killSubtree: killSubtree,
     toJSON: toJSON, fromJSON: fromJSON, dirOf: dirOf, segDist: segDist,
     height: function (tree) { var h = 0; tree.branches.forEach(function (b) { if (b.p1.z > h) h = b.p1.z; }); return h; }
   };

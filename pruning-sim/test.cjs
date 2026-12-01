@@ -205,6 +205,29 @@ test('T15', 'harvestEase 依果實著生高度', function () {
   assert(a > b, 'low ' + a.toFixed(1) + ' high ' + b.toFixed(1));
 });
 
+test('T16', '枯枝底下沒有活葉或花芽；剪枯枝不帶走花芽（四種情境、五年）', function () {
+  function check(t, tag) {
+    t.branches.forEach(function (b) {
+      if (b.health === 'dead') {
+        assert(b.leaf === 0 && !(b.buds > 0), tag + ' 枯枝 ' + b.id + ' 仍有葉或花芽');
+        b.children.forEach(function (cid) { assert(t.branches.get(cid).health === 'dead', tag + ' 枯枝 ' + b.id + ' 底下的枝 ' + cid + ' 還活著'); });
+      }
+    });
+  }
+  ['young', 'early', 'mature', 'old'].forEach(function (id) {
+    var t = mk(id, 777);
+    check(t, id + ' 初始');
+    var dead = null;
+    t.branches.forEach(function (b) { if (!dead && b.health === 'dead' && b.order >= 2) dead = b; });
+    if (dead) {
+      var sub = TR.collectSubtree(t, dead.id), buds = 0;
+      sub.concat([dead.id]).forEach(function (x) { buds += t.branches.get(x).buds || 0; });
+      assert(buds === 0, id + ' 剪枯枝會帶走花芽 ' + buds);
+    }
+    for (var y = 0; y < 5; y++) { yr(t); check(t, id + ' 第 ' + (y + 1) + ' 年'); }
+  });
+});
+
 var failed = results.filter(function (r) { return !r.ok; });
 console.log('\n' + (results.length - failed.length) + '/' + results.length + ' passed');
 process.exit(failed.length ? 1 : 0);
