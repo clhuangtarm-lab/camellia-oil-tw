@@ -520,9 +520,9 @@
           var b = tree.branches.get(fr0.branchId); if (!b) return;
           var g = geo.get(b.id); if (!g || g.hidden) return;
           var old = fr0.cohortYear === tree.year - 1;
-          var rip = stage === 'winter' ? 0.3 : (stage === 'spring' ? 0.45 : (stage === 'summer' ? 0.7 : (old ? 1 : 0.15)));
-          if (sv && sv.ripe != null) rip = old ? sv.ripe : 0.2;
-          if (old && harv < 0 && stage === 'winter') rip = 0.55;
+          // 成熟度只來自 OC.season.RIPE／visualAt，播放與冬天靜態畫面共用同一條曲線
+          var RP = OC.season.RIPE, rip = RP.winter;
+          if (sv && sv.ripe != null) rip = old ? sv.ripe : RP.newFruit;
           var n = Math.min(fr0.count, 2), alpha0 = ghost && ghost.has(b.id) ? 0.35 : 1;
           for (var i = 0; i < n; i++) {
             var u = 0.45 + 0.55 * hash(b.id, i + 10), qp = quad(g, u * g.uMax), ox = (hash(b.id, i + 20) - 0.5) * 12, oy = 3 + hash(b.id, i + 30) * 7;
@@ -534,7 +534,7 @@
           }
         });
         // 花
-        if (tree.season === 'autumn' || winter) {
+        if (tree.season === 'autumn' || winter || (sv && sv.flower != null && sv.flower > 0.01)) {
           tree.flowersOpen.forEach(function (f) {
             var b = tree.branches.get(f.branchId); if (!b) return;
             var g = geo.get(b.id); if (!g || g.hidden) return;
@@ -607,11 +607,16 @@
       // ---- 選擇清單的編號記號 ----
       if (st.pickMarks && st.pickMarks.length && !top) {
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        var placed = [], rr = fpx(17);
         st.pickMarks.forEach(function (pm) {
           var g = geo.get(pm.id); if (!g || g.hidden) return;
-          var q = quad(g, pm.t), r = fpx(17);
-          ctx.beginPath(); ctx.arc(q[0], q[1], r, 0, TAU); ctx.fillStyle = '#FFFDF6'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#7A5638'; ctx.stroke();
-          ctx.fillStyle = '#3A2A10'; ctx.font = '700 ' + fpx(18) + 'px ' + (col['font-body'] || 'sans-serif'); ctx.fillText(String(pm.n), q[0], q[1] + 1);
+          var q = quad(g, pm.t), x = q[0], y = q[1], k = 0, clash = function () { return placed.some(function (o) { return Math.abs(o[0] - x) < rr * 2 + 2 && Math.abs(o[1] - y) < rr * 2 + 2; }); };
+          // 幾根枝重疊時，編號記號沿螺旋稍微錯開，才看得到每一個
+          while (clash() && k < 24) { k++; var an = k * 2.4, rd = rr * (1.2 + 0.35 * k); x = q[0] + Math.cos(an) * rd; y = q[1] + Math.sin(an) * rd; }
+          placed.push([x, y]);
+          if (k) { ctx.strokeStyle = 'rgba(122,86,56,.7)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(x, y); ctx.stroke(); }
+          ctx.beginPath(); ctx.arc(x, y, rr, 0, TAU); ctx.fillStyle = '#FFFDF6'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#7A5638'; ctx.stroke();
+          ctx.fillStyle = '#3A2A10'; ctx.font = '700 ' + fpx(18) + 'px ' + (col['font-body'] || 'sans-serif'); ctx.fillText(String(pm.n), x, y + 1);
         });
         ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
       }

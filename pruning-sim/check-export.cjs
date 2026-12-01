@@ -17,9 +17,9 @@ async function cutOne(page) {
     if (!c.length) return null;
     const s = c[Math.floor(c.length / 2)];
     const r = document.getElementById('stage').getBoundingClientRect();
-    return { x: r.left + s.mx, y: r.top + s.my };
+    return { x: r.left + s.mx, y: r.top + s.my, id: s.id };
   });
-  await page.mouse.click(pt.x, pt.y); await page.waitForTimeout(150);
+  await page.evaluate(id => window.OCApp.selectBranch(id, 0.05), pt.id); await page.waitForTimeout(200);
   await page.locator('#ip-cut').click(); await page.waitForTimeout(150);
 }
 (async () => {
@@ -61,7 +61,8 @@ async function cutOne(page) {
   const lines = csv.split('\r\n').filter(Boolean);
   ok('CSV 6 列', lines.length === 6, String(lines.length));
   ok('CSV 無 NaN/undefined', !/NaN|undefined/.test(csv));
-  ok('CSV 欄數一致(24)', lines.every(l => l.split(',').length === 24), lines[0]);
+  ok('CSV 欄數一致(27：原 24 欄＋剪枝分、樹況分、年度得分)', lines.every(l => l.split(',').length === 27), lines[0]);
+  ok('CSV 新欄位有數字', /剪枝分,樹況分,年度得分$/.test(lines[0]) && lines.slice(1).every(l => /,\d+,\d+,\d+$/.test(l)), lines[1]);
   console.log(lines.slice(0, 3).join('\n'));
   [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '下載備份（JSON）' }).click()]);
   const jsonP = path.join(OUT, 'backup.json'); await dl.saveAs(jsonP);

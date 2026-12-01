@@ -412,7 +412,7 @@
       h('button', { type: 'button', id: 'btn-bigtext-link', class: 'linkish big-link', text: o.big ? '字已放大。按這裡縮小' : '字太小？按這裡放大', onclick: o.toggleBig })
     ]);
     el.appendChild(brand); el.appendChild(panel);
-    el.appendChild(h('p', { class: 'foot-line', text: '教育用相對指數，不代表實際產量與收益。' }));
+    el.appendChild(h('p', { class: 'foot-line tiny', text: '教育用相對指數，不代表實際產量與收益。' }));
   }
 
   // ---------- 樹況條（v0.5） ----------
@@ -618,9 +618,15 @@
     var mx = OC.score.cfg.cond.each;
     return it.label + ' ' + it.pts + '/' + mx + (it.value ? ' ' + it.value : '');
   }
+  // 剪枝分最多只算 4 刀：還差幾根剪對的才拿滿（不要說「還有 15 根沒剪」讓人覺得剪不完）
+  function needMore(dt) {
+    var cfg = OC.score.cfg.year, units = (dt.good || 0) * cfg.goodUnit + (dt.ok || 0) * cfg.okUnit;
+    var need = Math.min(dt.remaining || 0, Math.ceil((dt.target || 0) * cfg.goodUnit - units));
+    return need > 0 && !dt.over ? need : 0;
+  }
   function yearHints(pt) {
-    var out = [], dt = pt.detail || {};
-    if (dt.remaining > 0) out.push('還有 ' + dt.remaining + ' 根該處理的枝沒剪');
+    var out = [], dt = pt.detail || {}, nm = needMore(dt);
+    if (nm > 0) out.push('再剪對 ' + nm + ' 根該處理的枝，剪枝分就拿滿了');
     if (dt.over) out.push('剪太多，剪枝分打對折');
     if (dt.penalty > 0) out.push('剪掉了不該剪的枝，扣 ' + dt.penalty + ' 分');
     return out;
@@ -721,7 +727,7 @@
       var pt = rec.points || null, tryNext = null;
       if (pt) {
         var dt = pt.detail || {};
-        tryNext = dt.remaining > 0 ? '還有 ' + dt.remaining + ' 根該處理的枝沒剪，下次先找出來。' : (dt.over ? '剪太多了，剪掉的葉別超過建議的比例。' : (dt.penalty > 0 ? '有幾刀剪到不該剪的枝，下次先看說明再剪。' : '這一年處理得很好。'));
+        tryNext = needMore(dt) > 0 ? '下次再多剪對 ' + needMore(dt) + ' 根該處理的枝，剪枝分就能拿滿。' : (dt.over ? '剪太多了，剪掉的葉別超過建議的比例。' : (dt.penalty > 0 ? '有幾刀剪到不該剪的枝，下次先看說明再剪。' : '這一年處理得很好。'));
       }
       return { year: rec.year, harvest: rec.harvest, did: did, pts: pt, cuts: rec.cutNotes || null, tryNext: tryNext, resp: texts.map(function (t) { return t.text; }), learn: rule ? { title: rule.topic, text: rule.response } : null };
     });

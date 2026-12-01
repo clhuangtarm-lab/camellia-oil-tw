@@ -17,7 +17,7 @@
   var DUR = { slow: 16, mid: 10, fast: 5 };
   var DIR_NAMES = ['正面', '左前側', '左側', '左後側', '背面', '右後側', '右側', '右前側'];
   var cutBarT = 0, cutBarT2 = 0;
-  var TL_DESC = ['新梢從枝端冒出來', '花芽在夏天悄悄形成', '果實成熟，落進籃子', '白花開了，新果結上'];
+  var TL_DESC = ['新梢從枝端冒出來', '花芽在夏天悄悄形成', '果實成熟，落進籃子', '白花先開，之後結出小果'];
   var SEASON_CH = ['春', '夏', '秋', '冬'];
   var lastTs = 0, dirty = true, debrisStack = [], albumFull = false, lastThud = 0, lastLanded = 0, lastSeasonSent = -1, prevHash = '#home';
   var ZMIN = 0.8, ZMAX = 2.2;
@@ -326,6 +326,7 @@
     return hitT;
   }
   // 範圍內「不同的」枝：互為父子且彼此距離 < 12px 的算同一根（留較近的）
+  var PICK_CLOSE = 14, PICK_GAP = 14; // 觸控點離最近枝 ≤ 14px，且第二根比它至少遠 14px → 直接選
   function distinctCands(list) {
     var kept = [];
     list.forEach(function (c) {
@@ -345,17 +346,19 @@
       var b = S.tree.branches.get(c.id), bl = UI.branchLine(S.tree, b);
       return { id: c.id, t: c.t, t0: defaultCutT(c.id, c.t), n: i + 1, typeKey: bl.typeKey, text: bl.text };
     });
-    S.pickItems = items;
+    S.pickItems = items; var born = performance.now();
+    // 手指離開螢幕後瀏覽器會補一個 click，剛好落在新出現的清單上；開啟後 0.4 秒內忽略，避免誤選
+    var late = function () { return performance.now() - born > 400; };
     UI.renderPick($('pick-root'), items, {
-      choose: function (it) { closePick(); selectBranch(it.id, it.t0); },
-      cancel: function () { closePick(); }
+      choose: function (it) { if (late()) { closePick(); selectBranch(it.id, it.t0); } },
+      cancel: function () { if (late()) closePick(); }
     });
     // 清單蓋住畫面下方：若被點的枝在清單底下，把樹往上平移
     requestAnimationFrame(function () {
       var card = document.querySelector('#pick-root .pick-card'); if (!card || !renderer) return;
       var top = card.getBoundingClientRect().top, lowest = 0;
       items.forEach(function (it) { var pt = renderer.pointAt(it.id, it.t); if (pt && pt.y > lowest) lowest = pt.y; });
-      if (lowest > top - 40) camTo({ py: S.cam.py - (lowest - (top - 60)) }, 0.3);
+      if (lowest > top - 90) camTo({ py: S.cam.py - (lowest - (top - 110)) }, 0.3);
     });
     dirty = true;
   }
@@ -550,20 +553,20 @@
     var hv = {}; for (var k in autumn) hv[k] = autumn[k];
     hv.fruitsOnTree = old.concat(autumn.fruitsOnTree);
     var ids = stages[0].ids;
-    S.pb = { rec: rec, stages: stages, htree: hv, ids: ids, p: 0, prevRecs: prevRecs, base: base, moments: S.tutorial ? [] : pickMoments(rec, stages, prevRecs), mi: 0, pause: 0, moment: null, elapsed: 0, speed: S.tutorial ? 'fast' : S.speed, lastNode: -1, cnt: { fruit: 0, flower: 0 }, autumnTree: autumn };
+    S.pb = { rec: rec, stages: stages, htree: hv, ids: ids, p: 0, prevRecs: prevRecs, base: base, moments: S.tutorial ? [] : pickMoments(rec, stages, prevRecs), mi: 0, pause: 0, moment: null, elapsed: 0, speed: S.tutorial ? 'fast' : S.speed, lastNode: -1, cnt: { fruit: 0, flower: 0, set: 0 }, autumnTree: autumn };
     S.phase = 'playback'; S.sv = null; S.veil = 0; lastLanded = 0; S.glow = new Set(); hideTut();
     AU && AU.setMood('play');
     document.querySelectorAll('#speed [data-sp]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-sp') === S.pb.speed)); });
-    $('cnt-fruit').querySelector('b').textContent = '0'; $('cnt-flower').querySelector('b').textContent = '0';
+    $('cnt-fruit').querySelector('b').textContent = '0'; $('cnt-flower').querySelector('b').textContent = '0'; $('cnt-set').querySelector('b').textContent = '0';
     applyPhase(); updateAll();
     stepPlayback(0);
   }
+  // 播放畫面：數值全部來自純函式 OC.season.visualAt(p)（先花後果、成熟度單調不減）
   function setPlaybackVisual(p) {
-    var pb = S.pb, st = pb.stages, sv;
-    if (p < 0.25) { var g = ease(p / 0.25); sv = { tree: st[0].tree, newIds: pb.ids, grow: g, leafOpen: g, bud: 0, ripe: 0.45, flower: 0 }; }
-    else if (p < 0.5) { sv = { tree: st[1].tree, newIds: pb.ids, grow: 1, leafOpen: 1, bud: clamp((p - 0.25) / 0.2, 0, 1), ripe: 0.45 + 0.35 * ((p - 0.25) / 0.25), flower: 0 }; }
-    else if (p < 0.75) { sv = { tree: pb.htree, newIds: pb.ids, grow: 1, leafOpen: 1, bud: 0, ripe: 1, harvest: clamp((p - 0.5) / 0.22, 0, 1), flower: 0, newFruit: 0 }; }
-    else { sv = { tree: pb.htree, newIds: pb.ids, grow: 1, leafOpen: 1, bud: 0, ripe: 1, harvest: 1, flower: clamp((p - 0.75) / 0.2, 0, 1), newFruit: clamp((p - 0.78) / 0.2, 0, 1) }; }
+    var pb = S.pb, st = pb.stages, v = OC.season.visualAt(p);
+    var tree = p < OC.season.T.springEnd ? st[0].tree : (p < OC.season.T.summerEnd ? st[1].tree : pb.htree);
+    var sv = { tree: tree, newIds: pb.ids, grow: v.grow, leafOpen: v.leafOpen, bud: v.bud, ripe: v.ripe, flower: v.flower, newFruit: v.newFruit };
+    if (v.harvest != null) sv.harvest = v.harvest;
     sv.sp = 4 * p;
     S.sv = sv;
     if (AU && Math.abs(sv.sp - lastSeasonSent) > 0.04) { lastSeasonSent = sv.sp; AU.setSeason(sv.sp); }
@@ -576,10 +579,14 @@
       Array.prototype.forEach.call(document.querySelectorAll('.tl-nodes li'), function (li, i) { li.classList.toggle('on', i === node); li.classList.toggle('past', i < node); });
       $('tl-desc').textContent = TL_DESC[node];
       $('hud-year').textContent = '第 ' + Math.min(5, S.pb.rec.year) + ' 年 · ' + SEASON_CH[node];
+      layoutHud();
     }
     var rs = renderer.stats, total = Math.max(1, rs.fruitDots), pbk = S.pb, rec = pbk.rec;
     var fruit = p >= 0.5 ? Math.round(rec.harvest * clamp(S.sv && S.sv.harvest >= 1 ? 1 : rs.landed / total, 0, 1)) : 0;
-    var flower = p >= 0.75 ? Math.round(rec.flowers * clamp((p - 0.75) / 0.2, 0, 1)) : 0;
+    var vis = OC.season.visualAt(p);
+    var flower = p >= OC.season.T.bloom0 ? Math.round(rec.flowers * vis.flower) : 0;
+    var setN = Math.round((rec.set || 0) * vis.newFruit);
+    if (setN !== pbk.cnt.set) { pbk.cnt.set = setN; var e3 = $('cnt-set'); e3.querySelector('b').textContent = setN; bump(e3); }
     if (fruit !== pbk.cnt.fruit) { pbk.cnt.fruit = fruit; var e = $('cnt-fruit'); e.querySelector('b').textContent = fruit; bump(e); }
     if (flower !== pbk.cnt.flower) { pbk.cnt.flower = flower; var e2 = $('cnt-flower'); e2.querySelector('b').textContent = flower; bump(e2); }
     if (rs.landed > lastLanded && lastTs - lastThud > 110) { lastThud = lastTs; AU && AU.thud(); }
@@ -949,7 +956,9 @@
       if (touch) {
         // 手指：半徑 32px 內有 2 根以上不同的枝 → 不猜，跳出選擇清單
         var cands = distinctCands(renderer.hitCandidates(p.x, p.y, true));
-        if (cands.length >= 2) { openPick(cands); return; }
+        // 有明顯最近的一根（很貼近手指，第二名又遠）就直接選；真的分不清才跳出清單
+        var clearWinner = cands.length >= 2 && cands[0].dist <= PICK_CLOSE && cands[1].dist - cands[0].dist >= PICK_GAP;
+        if (cands.length >= 2 && !clearWinner) { openPick(cands); return; }
         hit = cands[0] || null;
       } else hit = renderer.hitTest(p.x, p.y, false);
       if (!hit) { if (S.selected) { S.selected = null; updateAll(); resetPanIfIdle(); } return; }
@@ -1153,7 +1162,7 @@
       if ('ResizeObserver' in window) new ResizeObserver(function () { onResize(); }).observe($('stage'));
       S.retrySnapshot = null;
       window.OCApp = {
-        S: S, start: start, advance: advance, startTutorial: startTutorial, renderer: renderer, route: route, showFinal: showFinal, doCut: doCut, audio: AU,
+        distinctCands: distinctCands, visualAt: OC.season.visualAt, seek: function (p) { if (!S.pb) return; S.paused = true; S.pb.p = p; S.pb.pause = 0; S.pb.moment = null; $('moment').hidden = true; setPlaybackVisual(p); updatePlaybackUI(p); dirty = true; }, S: S, start: start, advance: advance, startTutorial: startTutorial, renderer: renderer, route: route, showFinal: showFinal, doCut: doCut, audio: AU,
         nextBranch: nextBranch, setHeight: setHeight, camTo: camTo, requestLeave: requestLeave, tutGo: tutGo, selectBranch: selectBranch, rotStep: rotStep, dirName: dirName, openPick: openPick, closePick: closePick, applyBigText: applyBigText, togglePause: togglePause, layoutHud: layoutHud
       };
       route();
