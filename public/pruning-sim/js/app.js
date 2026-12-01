@@ -70,7 +70,7 @@
     return {
       csv: function () { OC.exporter.downloadCsv(S.tree); },
       json: function () { OC.exporter.downloadBackup(saveObject()); },
-      image: function () { return OC.exporter.downloadResult(S.tree); },
+      image: function () { return OC.exporter.downloadResult(S.tree, finalData()); },
       parseImport: function (text) { return OC.exporter.parseBackup(text); },
       hasCurrent: function () { return !!(S.tree || loadSave()); },
       applyImport: function (sv) {
@@ -240,7 +240,7 @@
   function floatText(x, y, html) {
     var el = document.createElement('div'); el.className = 'cut-float'; el.innerHTML = html;
     el.style.left = Math.round(x) + 'px'; el.style.top = Math.round(y) + 'px';
-    $('screen-field').appendChild(el); setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 1000);
+    $('screen-field').appendChild(el); setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 1300);
   }
   function doCut(id, tt) {
     if (S.phase !== 'winter') return;
@@ -253,11 +253,11 @@
     var partial = r.mode === 'head' ? { id: id, t: tt } : null;
     var deb = renderer.spawnDebris(r.removedIds, partial, lastTs);
     if (sp) renderer.snip(sp.x, sp.y, sp.ang + Math.PI / 2, lastTs); else renderer.shake(lastTs);
-    if (sp && j) {
-      var name = r.mode === 'thin' ? '疏剪' : (j.advice === 'pullback' ? '回縮' : '短截');
-      var tag = j.verdict === 'act' ? ' <span class="cf-ok">✓</span>' : (j.verdict === 'keep' && fruity ? ' <span class="cf-warn">（帶走花芽）</span>' : '');
-      floatText(sp.x, sp.y - 14, name + tag);
-    }
+    var last = S.tree.log[S.tree.log.length - 1], rt = last && last.rating, name = r.mode === 'thin' ? '疏剪' : (j && j.advice === 'pullback' ? '回縮' : '短截');
+    if (last && j) { last.typeName = j.typeName; last.modeName = name; }
+    var line = rt ? UI.ratingLine(rt, name) : name;
+    if (sp) floatText(sp.x, sp.y - 14, '<span class="' + (rt && rt.pts < 0 ? 'cf-warn' : 'cf-ok') + '">' + line + '</span>');
+    S.cutLine = line;
     debrisStack.push({ n: S.tree.log.length, deb: deb });
     AU && AU.snip(); setTimeout(function () { AU && AU.thud(); }, 380);
     S.selected = null; S.msg = '';
@@ -283,6 +283,7 @@
   // 剪完後的提示列：已剪下　[↶ 復原]，停留 6 秒後淡出；再剪一刀則重新計時
   function showCutBar() {
     var el = $('cut-bar'); if (!el) return;
+    $('cut-note').textContent = S.cutLine || '';
     clearTimeout(cutBarT); clearTimeout(cutBarT2);
     el.classList.remove('fade'); el.hidden = false;
     cutBarT = setTimeout(function () { el.classList.add('fade'); cutBarT2 = setTimeout(function () { el.hidden = true; el.classList.remove('fade'); }, 600); }, 5400);
@@ -416,6 +417,9 @@
     var c = $('coach');
     if (S.tutorial || S.showHeight || S.phase !== 'winter' || S.screen !== 'field' || !S.pred || !S.tree) { c.hidden = true; return; }
     $('coach-main').textContent = coachFor();
+    var ps = 0; S.tree.log.forEach(function (a) { if (a.rating) ps += a.rating.pts; });
+    ps = Math.max(0, Math.min(OC.score.cfg.year.skillMax, ps));
+    $('pts-pill').textContent = '今年剪枝 ' + (ps > 0 ? '+' : '') + ps + ' 分';
     var sp = S.pred.waterSprouts, lv = sp <= 1 ? 'low' : (sp <= 4 ? 'mid' : 'high'), word = rules.coachLines.sprouts[lv];
     var pills = $('coach-pills'); UI.clear(pills);
     pills.appendChild(UI.h('span', {}, ['春天冒強枝 ', UI.h('b', { text: word })]));
@@ -534,11 +538,13 @@
     if (S.showHeight) setHeight(false);
     S.selected = null; S.msg = ''; S.paused = false; closePick(); hideCutBar();
     var prevRecs = t.history.slice();
+    var cutNotes = t.log.map(function (a) { return { name: a.typeName || '枝', modeName: a.modeName || '', rating: a.rating ? { kind: a.rating.kind, pts: a.rating.pts, label: a.rating.label } : null }; });
     var base = { buds: 0, height: Math.round(TR.height(t)) };
     t.branches.forEach(function (b) { base.buds += b.buds; });
     S.retrySnapshot = TR.clone(S.winterSnapshot);
     var stages = [], rng = OC.rng(S.seed + t.year);
     var rec = OC.sim.advanceYear(t, P, rng, { onSeason: function (season, tr, rep) { stages.push({ season: season, tree: TR.clone(tr), ids: new Set((rep && rep.newShootIds) || tr.newShootIds || []) }); } });
+    rec.cutNotes = cutNotes;
     var autumn = stages[2].tree, summer = stages[1].tree;
     var old = summer.fruitsOnTree.filter(function (f) { return f.cohortYear === rec.year - 1; });
     var hv = {}; for (var k in autumn) hv[k] = autumn[k];
@@ -651,7 +657,7 @@
     var prevM = prevRec ? prevRec.metrics : S.tree.startMetrics;
     var isLast = S.finished && !S.tutorial;
     var d = {
-      year: rec.year, harvest: Math.round(rec.harvest), badges: UI.buildBadges(S.tree, rec, prevRec, pb.base), note: texts.length ? UI.firstSentence(texts[0].text, 30) : '',
+      year: rec.year, harvest: Math.round(rec.harvest), points: rec.points || null, cuts: rec.cutNotes || null, badges: UI.buildBadges(S.tree, rec, prevRec, pb.base), note: texts.length ? UI.firstSentence(texts[0].text, 30) : '',
       metrics: rec.metrics, prevMetrics: prevM, tutorial: !!S.tutorial, nextLabel: S.tutorial ? '下一步' : (isLast ? '看五年結算' : '下一個冬天')
     };
     S.phase = 'card'; applyPhase();
@@ -682,25 +688,32 @@
   // ---------- 結算與回顧 ----------
   function titleOf(score) { return score >= 80 ? '油茶職人' : (score >= 65 ? '修剪好手' : (score >= 50 ? '田間學徒' : '油茶新手')); }
   function finalData() {
-    var review = OC.metrics.finalReview(S.tree), di = diffInfo(S.difficulty);
-    var score = Math.min(100, Math.round(review.score * di.mult));
-    return { review: review, score: score, title: titleOf(score), stars: score >= 80 ? 3 : (score >= 65 ? 2 : 1), di: di };
+    var review = OC.metrics.finalReview(S.tree), di = diffInfo(S.difficulty), legacy = !S.tree.history.length || S.tree.history.some(function (r) { return !r.points; });
+    var raw, title, stars, score;
+    if (legacy) {
+      raw = review.score; score = Math.min(100, Math.round(raw * di.mult)); title = titleOf(score); stars = score >= 80 ? 3 : (score >= 65 ? 2 : 1);
+    } else {
+      raw = OC.score.total(S.tree).score; score = Math.min(100, Math.round(raw * di.mult));
+      var tt = OC.score.titleFor(score); title = tt.title; stars = tt.stars;
+    }
+    return { review: review, score: score, raw: raw, title: title, stars: stars, di: di, legacy: legacy };
   }
   function showFinal() {
     if (!S.tree) return;
     var fd = finalData(), key = S.scenarioId + ':' + S.difficulty, best = {}, prev;
-    try { best = JSON.parse(lsGet('oc.best') || '{}') || {}; } catch (e) { best = {}; }
+    try { best = JSON.parse(lsGet('oc.best2') || '{}') || {}; } catch (e) { best = {}; }
     prev = best[key];
     var isNew = prev != null && fd.score > prev;
-    if (prev == null || fd.score > prev) { best[key] = fd.score; lsSet('oc.best', JSON.stringify(best)); }
+    // 練習（教學）與舊版紀錄不寫入最佳紀錄
+    if (!S.tutorial && !fd.legacy && (prev == null || fd.score > prev)) { best[key] = fd.score; lsSet('oc.best2', JSON.stringify(best)); }
     S.final = fd;
     S.phase = 'final'; S.screen = 'field'; applyPhase();
     UI.finalCard($('card-root'), {
       scn: UI.SCN_LABEL[S.scenarioId] || S.scenarioId, diff: fd.di.label, score: fd.score, title: fd.title, stars: fd.stars, isNew: isNew, best: best[key],
-      harvests: S.tree.history.map(function (r) { return r.harvest; })
+      harvests: S.tree.history.map(function (r) { return r.harvest; }), yearPts: fd.legacy ? null : S.tree.history.map(function (r) { return { pts: r.points.total, max: r.points.max }; })
     }, {
       why: function () { location.hash = '#review'; },
-      image: function () { return OC.exporter.downloadResult(S.tree); },
+      image: function () { return OC.exporter.downloadResult(S.tree, S.final); },
       again: function () { UI.closeCard($('card-root')); start(S.scenarioId, S.seed, S.difficulty); },
       other: function () { UI.closeCard($('card-root')); S.phase = 'home'; location.hash = '#home'; }
     });
@@ -752,7 +765,7 @@
     { text: '剪了以後，**夏天密度**會下降、**剪掉的葉**會增加。剪掉的葉超過 25% 要小心。', kind: 'info', target: '#statebar', pref: ['below'] },
     { text: '不知道剪哪裡？按 **下一根**，再剪 1–2 根。', kind: 'action', target: 'next', pref: ['above', 'right'] },
     { text: '剪好了就按 **過一年**。', kind: 'action', target: '#btn-advance', pref: ['above', 'left'] },
-    { text: '練習結束！回到開場選一棵樹開始吧。', kind: 'end', center: true }
+    { text: '練習結束！練習不計分，回到開場選一棵樹開始吧。', kind: 'end', center: true }
   ];
   function startTutorial() {
     closeLeave(); closeMenu();
@@ -1128,8 +1141,8 @@
 
   function boot() {
     TR = OC.tree; UI = OC.ui; AU = OC.audio; $ = UI.$;
-    fetch('data/rules.json').then(function (r) { return r.json(); }).then(function (data) {
-      rules = data;
+    Promise.all([fetch('data/rules.json').then(function (r) { return r.json(); }), fetch('data/scoring.json').then(function (r) { return r.json(); })]).then(function (both) {
+      var data = both[0]; rules = data; OC.score.init(both[1]);
       P = OC.sim.params(rules); TR.setParams(P);
       OC.metrics.setRules(rules); OC.exporter.setRules(rules); OC.scenarios.init(rules.scenarios); UI.init(rules);
       renderer = OC.render.create($('stage'));

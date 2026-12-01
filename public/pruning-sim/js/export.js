@@ -27,7 +27,7 @@
   function csvText(tree) {
     var metrics = RULES.metrics;
     var head = ['情境', '亂數種子', '年', '修剪次數', '疏剪', '短截', '活葉損失(%)', '風險分級', '新梢', '徒長枝', '開花', '結實', '採收(相對)', '樹高(公分)']
-      .concat(metrics.map(function (m) { return m.name; }));
+      .concat(metrics.map(function (m) { return m.name; }), ['剪枝分', '樹況分', '年度得分']);
     var sc = OC.scenarios.find(tree.scenarioId);
     var rows = [head];
     (tree.history || []).forEach(function (r) {
@@ -41,6 +41,7 @@
         r.newShoots, r.waterSprouts, r.flowers, r.set, num(r.harvest, 1), r.height
       ];
       metrics.forEach(function (m) { row.push(r.metrics ? num(r.metrics[m.key], 1) : ''); });
+      if (r.points) row.push(r.points.skill, r.points.cond, r.points.total); else row.push('—', '—', '—');
       rows.push(row);
     });
     return '﻿' + rows.map(function (r) { return r.map(cell).join(','); }).join('\r\n') + '\r\n';
@@ -153,8 +154,9 @@
     return Promise.all(ps).then(function () { return ready; });
   }
 
-  function buildResultCanvas(tree) {
+  function buildResultCanvas(tree, fin) {
     var review = OC.metrics.finalReview(tree);
+    var legacy = !fin || fin.legacy;
     var sc = OC.scenarios.find(tree.scenarioId);
     var W = 1080, H = 1350, M = 60;
     var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
@@ -190,15 +192,17 @@
     var rx = tx + tw + 32, rw = W - M - rx;
     ctx.fillStyle = C.paper; rrect(ctx, rx, ty, rw, 196, 16); ctx.fill();
     ctx.strokeStyle = C.line; rrect(ctx, rx, ty, rw, 196, 16); ctx.stroke();
-    ctx.fillStyle = C.green; ctx.font = '700 132px ' + SERIF; ctx.textAlign = 'center';
-    ctx.fillText(review.grade, rx + 78, ty + 140);
+    var sc100 = legacy ? review.score : fin.score, ttl = legacy ? review.grade : fin.title;
+    ctx.fillStyle = C.green; ctx.textAlign = 'center';
+    if (legacy) { ctx.font = '700 132px ' + SERIF; ctx.fillText(review.grade, rx + 78, ty + 140); }
+    else { ctx.font = '700 54px ' + SERIF; ctx.fillText(ttl.slice(0, 2), rx + 78, ty + 90); ctx.fillText(ttl.slice(2), rx + 78, ty + 152); }
     ctx.textAlign = 'left';
     ctx.fillStyle = C.ink; ctx.font = '500 50px ' + MONO;
-    ctx.fillText(review.score + ' 分', rx + 160, ty + 76, rw - 176);
+    ctx.fillText(sc100 + ' 分', rx + 160, ty + 76, rw - 176);
     ctx.fillStyle = C.bark; ctx.font = '700 24px ' + SANS;
-    wrapText(ctx, review.label, rx + 160, ty + 118, rw - 176, 30, 2);
+    wrapText(ctx, legacy ? review.label : '滿分 100 分', rx + 160, ty + 118, rw - 176, 30, 2);
     ctx.fillStyle = C.soft; ctx.font = '400 18px ' + SANS;
-    ctx.fillText('五年平均 ' + review.avg + '　最後一年 ' + review.lastScore, rx + 160, ty + 170, rw - 176);
+    ctx.fillText(legacy ? '舊版紀錄　五年平均 ' + review.avg + '　最後一年 ' + review.lastScore : '五年累計，依每一刀與年底樹況計分', rx + 160, ty + 170, rw - 176);
 
     var my = ty + 196 + 40;
     ctx.fillStyle = C.soft; ctx.font = '500 19px ' + SANS; ctx.fillText('五年平均指標（0–100）', rx, my);
@@ -214,10 +218,10 @@
 
     // 五年採收量
     var cy = 884;
-    ctx.fillStyle = C.greenDeep; ctx.font = '700 26px ' + SERIF; ctx.fillText('五年採收量（相對）', M, cy);
+    ctx.fillStyle = C.greenDeep; ctx.font = '700 26px ' + SERIF; ctx.fillText(legacy ? '五年採收量（相對）' : '每年得分（滿分 20）', M, cy);
     var ch = 138, base = cy + 28 + ch, area = W - 2 * M;
-    var vals = hs.slice(0, 5).map(function (r) { return typeof r.harvest === 'number' && isFinite(r.harvest) ? r.harvest : 0; });
-    var maxV = Math.max.apply(null, vals.concat([1]));
+    var vals = hs.slice(0, 5).map(function (r) { return legacy ? (typeof r.harvest === 'number' && isFinite(r.harvest) ? r.harvest : 0) : (r.points ? r.points.total : 0); });
+    var maxV = legacy ? Math.max.apply(null, vals.concat([1])) : 20;
     var slot = area / 5, bw2 = Math.min(110, slot - 40);
     ctx.strokeStyle = C.line; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(M, base + 0.5); ctx.lineTo(W - M, base + 0.5); ctx.stroke();
     vals.forEach(function (v, i) {
@@ -251,16 +255,16 @@
     return cv;
   }
 
-  function resultBlob(tree) {
+  function resultBlob(tree, fin) {
     return loadFonts().then(function () {
-      var cv = buildResultCanvas(tree);
+      var cv = buildResultCanvas(tree, fin);
       return new Promise(function (res, rej) {
         cv.toBlob(function (b) { b ? res(b) : rej(new Error('toBlob 失敗')); }, 'image/png');
       });
     });
   }
-  function downloadResult(tree) {
-    return resultBlob(tree).then(function (b) {
+  function downloadResult(tree, fin) {
+    return resultBlob(tree, fin).then(function (b) {
       download(b, '油茶五年計畫_結果_' + scenarioShort(tree.scenarioId) + '_' + ymd() + '.png');
     });
   }

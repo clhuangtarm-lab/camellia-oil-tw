@@ -637,7 +637,7 @@
 
       // ---- 比例尺 ----
       if (!top && !st.noScale) {
-        var len = 50 * s, sx0 = 18, sy0 = W < 600 ? gy - 16 : (st.noScale ? H - 28 : H - 96);
+        var len = 50 * s, sx0 = 18, sy0 = W < 600 ? gy - 16 : (st.noScale ? H - 28 : H - 160);
         ctx.strokeStyle = 'rgba(70,52,30,0.85)'; ctx.fillStyle = 'rgba(70,52,30,0.9)'; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.moveTo(sx0, sy0); ctx.lineTo(sx0 + len, sy0); ctx.moveTo(sx0, sy0 - 4); ctx.lineTo(sx0, sy0 + 4); ctx.moveTo(sx0 + len, sy0 - 4); ctx.lineTo(sx0 + len, sy0 + 4); ctx.stroke();
         ctx.font = '600 ' + fpx(15) + 'px ' + (col['font-data'] || 'monospace'); ctx.textAlign = 'center'; ctx.fillText('50 cm', sx0 + len / 2, sy0 - 8); ctx.textAlign = 'left';

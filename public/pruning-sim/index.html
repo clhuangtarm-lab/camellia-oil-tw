@@ -45,6 +45,7 @@
     <div id="coach" class="coach" hidden>
       <div class="coach-main" id="coach-main"></div>
       <div class="coach-pills" id="coach-pills"></div>
+      <div class="pts-pill" id="pts-pill">今年剪枝 0 分</div>
     </div>
 
     <div id="counters" class="counters" hidden>
@@ -67,7 +68,7 @@
       <button type="button" id="btn-next" class="next-btn" aria-label="下一根"><span class="nx-ico" aria-hidden="true">›</span><span class="nx-txt">下一根</span></button>
       <button type="button" class="btn hint-btn" id="btn-hints" aria-pressed="false"><span class="hb-txt">該處理的枝</span><b class="hb-badge num" id="hint-n">0</b></button>
     </div>
-    <div id="cut-bar" class="cut-bar" role="status" hidden><span class="cb-msg" id="cut-msg">已剪下</span><button type="button" class="btn cut-undo" id="cut-undo"><span aria-hidden="true">↶ </span>復原</button></div>
+    <div id="cut-bar" class="cut-bar" role="status" hidden><span class="cb-msg"><b>已剪下</b><span id="cut-note" class="cb-note"></span></span><button type="button" class="btn cut-undo" id="cut-undo"><span aria-hidden="true">↶ </span>復原</button></div>
     <div id="hud-bar" class="hud-bar">
       <button type="button" class="btn" id="btn-undo"><span aria-hidden="true">↶ </span>復原</button>
       <button type="button" class="btn primary" id="btn-advance">過一年 ▶</button>
@@ -131,6 +132,7 @@
 <script src="js/scenarios.js"></script>
 <script src="js/sim.js"></script>
 <script src="js/metrics.js"></script>
+<script src="js/score.js"></script>
 <script src="js/icons.js"></script>
 <script src="js/render.js"></script>
 <script src="js/export.js"></script>

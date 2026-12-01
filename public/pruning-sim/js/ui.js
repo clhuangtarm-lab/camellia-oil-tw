@@ -257,6 +257,12 @@
     play.appendChild(h('div', { class: 'play-grid' }, steps.map(function (x, i) {
       return h('article', { class: 'card play-card' }, [playIcon(x[0]), h('div', {}, [h('div', { class: 'play-n num', text: String(i + 1) }), h('h4', { text: x[1] }), h('p', { text: x[2] })])]);
     })));
+    play.appendChild(h('h3', { text: '怎麼算分' }));
+    play.appendChild(h('ul', { class: 'plain g-tips', id: 'g-score-tips' }, [
+      h('li', { text: '每年 20 分，五年共 100 分。' }),
+      h('li', { text: '剪對該處理的枝有分；剪掉可以留的枝會扣分。' }),
+      h('li', { text: '夏天不太密、修剪量剛好、樹形好，樹況也有分。' })
+    ]));
     play.appendChild(h('h3', { text: '手機操作小提醒' }));
     play.appendChild(h('ul', { class: 'plain g-tips', id: 'g-mobile-tips' }, [
       h('li', {}, [h('b', { text: '轉樹' }), '：按「左轉」「右轉」，或用手指左右拖曳。']),
@@ -436,24 +442,6 @@
   }
 
   // ---------- 枝條判定（v0.5 說明面板的資料） ----------
-  var ACT_FLAGS = ['dead', 'waterSprout', 'crossing', 'inward', 'overlap', 'weak'];
-  function isAnc(tree, aId, bId) { var x = tree.branches.get(bId); while (x && x.parentId != null) { if (x.parentId === aId) return true; x = tree.branches.get(x.parentId); } return false; }
-  function crossingStronger(tree, b) {
-    var partners = 0, lost = false;
-    tree.branches.forEach(function (o) {
-      if (lost || o.id === b.id || o.order < 2 || o.flags.indexOf('crossing') < 0) return;
-      if (isAnc(tree, o.id, b.id) || isAnc(tree, b.id, o.id) || o.parentId === b.parentId) return;
-      if (OC.tree.segDist(b.p0, b.p1, o.p0, o.p1) >= 6) return;
-      partners++;
-      if (o.leaf > b.leaf || (o.leaf === b.leaf && (o.light > b.light || (o.light === b.light && o.id < b.id)))) lost = true;
-    });
-    return partners > 0 && !lost; // 沒有輸給任何一個對手 → 這一側較強
-  }
-  function innerLowerSprout(tree, b) {
-    if (tree.scenarioId !== 'old' || b.flags.indexOf('waterSprout') < 0) return false;
-    var r = Math.sqrt(b.p0.x * b.p0.x + b.p0.y * b.p0.y), ht = OC.tree.height(tree);
-    return r < 45 && b.p0.z < ht * 0.6;
-  }
   function pullbackT(tree, b) {
     var z0 = b.p0.z, dz = b.p1.z - b.p0.z, lim = OC.P.height.target.value - 10;
     if (z0 >= lim || dz <= 0) return 0.05;
@@ -472,18 +460,11 @@
     else if (b.kind === 'lateral') { typeKey = 'lateral'; typeName = R.branchKinds.lateral.name; }
     else if (b.kind === 'shoot' && tree.year - b.bornYear <= 1) { typeKey = 'shoot'; typeName = R.branchKinds.shoot.name; }
     else { typeKey = 'normal'; typeName = R.branchKinds.normal.name; }
-    var advKey = 'keep', keepRenew = false;
-    if (b.order <= 1) { verdict = b.health === 'dead' ? 'act' : 'frame'; advKey = b.health === 'dead' ? 'thin' : 'keep'; }
-    else {
-      var acts = ACT_FLAGS.filter(function (x) { return f.indexOf(x) >= 0; });
-      if (acts.indexOf('crossing') >= 0 && acts.length === 1 && crossingStronger(tree, b)) acts = [];
-      else if (acts.indexOf('crossing') >= 0 && acts.length > 1 && crossingStronger(tree, b)) acts = acts.filter(function (x) { return x !== 'crossing'; });
-      if (acts.length && innerLowerSprout(tree, b) && acts.every(function (x) { return x === 'waterSprout'; })) { acts = []; keepRenew = true; }
-      if (acts.length) { verdict = 'act'; advKey = 'thin'; }
-      else if (f.indexOf('tooHigh') >= 0) { verdict = 'act'; advKey = 'pullback'; }
-      else verdict = 'keep';
-    }
-    return { verdict: verdict, advice: advKey, keepRenew: keepRenew, typeKey: typeKey, typeName: typeName, bt: bt, flagKey: pt };
+    // 判定與計分共用同一個來源（OC.score.verdict），說明面板與實際得分一致
+    var sv = OC.score.verdict(tree, b), advKey = sv.advice, keepRenew = !!sv.keepRenew;
+    verdict = sv.verdict;
+    var extraScaffold = b.order === 1 && verdict === 'act' && b.health !== 'dead';
+    return { verdict: verdict, advice: advKey, keepRenew: keepRenew, extraScaffold: extraScaffold, typeKey: typeKey, typeName: typeName, bt: bt, flagKey: pt };
   }
   function isActCandidate(tree, b) { return judge(tree, b).verdict === 'act'; }
   // 還沒剪的「該處理」候選（依 hintCandidates 的順序，並排除判定為可以留的）
@@ -506,6 +487,7 @@
   function describeBranch(tree, b, sel, curLoss) {
     var j = judge(tree, b), thinMax = OC.P.cut.thinMaxT.value, t = sel ? sel.t : 0.05, curMode = t <= thinMax ? 'thin' : 'head';
     var adv = R.cutAdvice[j.advice === 'keep' && j.keepRenew ? 'keepRenew' : j.advice];
+    if (j.extraScaffold) adv = { name: adv.name, text: '主枝只留 3 根，方位錯開約 120 度', hint: adv.hint };
     var kind = R.branchKinds[j.typeKey];
     var desc = j.bt && j.typeKey === j.flagKey ? j.bt.desc : (kind ? kind.desc : '');
     var consider = j.bt && j.typeKey === j.flagKey ? j.bt.consider : (kind ? kind.consider : '');
@@ -625,29 +607,62 @@
     c.sort(function (a, b) { return b.mag - a.mag; });
     return c.slice(0, 3);
   }
+  // 「剪下浮字／提示列」用的一句話：正分加剪法名稱，扣分只寫符號與數字（符號一定顯示，不只靠顏色）
+  function ratingLine(rt, modeName) {
+    if (!rt) return '';
+    var sign = rt.pts >= 0 ? '+' : '−';
+    return (rt.pts > 0 && modeName ? modeName + '　' : '') + sign + Math.abs(rt.pts) + ' ' + rt.label;
+  }
+  function cutNoteLine(n) { return n.name + '　' + (n.rating ? ratingLine(n.rating, n.modeName) : n.modeName || ''); }
+  function itemText(it) {
+    var mx = OC.score.cfg.cond.each;
+    return it.label + ' ' + it.pts + '/' + mx + (it.value ? ' ' + it.value : '');
+  }
+  function yearHints(pt) {
+    var out = [], dt = pt.detail || {};
+    if (dt.remaining > 0) out.push('還有 ' + dt.remaining + ' 根該處理的枝沒剪');
+    if (dt.over) out.push('剪太多，剪枝分打對折');
+    if (dt.penalty > 0) out.push('剪掉了不該剪的枝，扣 ' + dt.penalty + ' 分');
+    return out;
+  }
   function yearCard(root, d, hd) {
     clear(root);
+    var pt = d.points, N = pt ? pt.total : d.harvest;
     var big = h('span', { class: 'yc-num num', text: '0' });
     var badges = h('div', { class: 'yc-badges' }, d.badges.map(function (b) {
       return h('div', { class: 'badge' + (b.good === true ? ' good' : (b.good === false ? ' bad' : '')) }, [svg('0 0 24 24', BADGE_ICO[b.key], 'bd-ico', 22), h('span', { text: b.label }), h('b', { text: b.dir === 'up' ? '▲ 變多' : '▼ 變少' })]);
     }));
-    var detail = h('div', { class: 'yc-detail', id: 'yc-detail', hidden: '' }, [metricRows(d.metrics, d.prevMetrics)]);
-    var acts = [h('button', { type: 'button', class: 'btn primary big-btn', id: 'yc-next', text: d.nextLabel, onclick: hd.next })];
-    if (!d.tutorial) {
-      acts.push(h('button', { type: 'button', class: 'btn', id: 'yc-detail-btn', text: '看細節', onclick: function () { var x = $('yc-detail'); x.hidden = !x.hidden; this.textContent = x.hidden ? '看細節' : '收起'; } }));
+    var detailKids = [];
+    if (d.note) detailKids.push(h('p', { class: 'yc-note', text: d.note }));
+    if (pt) {
+      detailKids.push(h('h4', { class: 'yc-h', text: '這個冬天的每一刀' }));
+      if (d.cuts && d.cuts.length) detailKids.push(h('ul', { class: 'yc-cuts' }, d.cuts.map(function (n) { return h('li', { text: cutNoteLine(n) }); })));
+      else detailKids.push(h('p', { class: 'muted', text: '這個冬天沒有修剪。' }));
     }
-    var card = h('div', { class: 'ycard', role: 'dialog', 'aria-label': '年度小卡' }, [
-      h('div', { class: 'yc-kicker', text: '第 ' + d.year + ' 年' }),
-      h('div', { class: 'yc-line' }, [h('span', { text: '今年收成' }), big, h('span', { text: '顆茶果' })]),
-      badges,
-      d.note ? h('p', { class: 'yc-note', text: d.note }) : null,
-      detail,
-      h('div', { class: 'yc-actions' }, acts),
+    detailKids.push(h('h4', { class: 'yc-h', text: '十項指標' }));
+    detailKids.push(metricRows(d.metrics, d.prevMetrics));
+    var detail = h('div', { class: 'yc-detail', id: 'yc-detail', hidden: '' }, detailKids);
+    var acts = [h('button', { type: 'button', class: 'btn primary big-btn', id: 'yc-next', text: d.nextLabel, onclick: hd.next })];
+    acts.push(h('button', { type: 'button', class: 'btn', id: 'yc-detail-btn', text: '看細節', onclick: function () { var x = $('yc-detail'); x.hidden = !x.hidden; this.textContent = x.hidden ? '看細節' : '收起'; } }));
+    var top;
+    if (pt) {
+      top = [
+        h('div', { class: 'yc-line' }, [h('span', { text: '今年' }), big, h('span', { text: '分' }), h('small', { class: 'yc-of', text: '/ ' + pt.max })]),
+        h('div', { class: 'yc-sub', id: 'yc-sub', text: '剪枝 ' + pt.skill + '/' + pt.skillMax + '　樹況 ' + pt.cond + '/' + pt.condMax }),
+        h('div', { class: 'yc-tags' }, pt.items.map(function (it) { return h('span', { class: 'ytag t' + (it.pts >= 4 ? 'hi' : (it.pts >= 2 ? 'mid' : 'lo')), text: itemText(it) }); })),
+        yearHints(pt).length ? h('div', { class: 'yc-hints' }, yearHints(pt).map(function (t) { return h('p', { text: '△ ' + t }); })) : null,
+        h('p', { class: 'yc-harvest', text: '收成 ' + d.harvest + ' 顆茶果' })
+      ];
+    } else {
+      top = [h('div', { class: 'yc-line' }, [h('span', { text: '今年收成' }), big, h('span', { text: '顆茶果' })])];
+    }
+    var card = h('div', { class: 'ycard', role: 'dialog', 'aria-label': '年度小卡' }, [h('div', { class: 'yc-kicker', text: '第 ' + d.year + ' 年' })].concat(top, [
+      badges, detail, h('div', { class: 'yc-actions' }, acts),
       d.tutorial ? null : h('button', { type: 'button', class: 'linkish', id: 'yc-retry', text: '重剪這個冬天', onclick: hd.retry })
-    ]);
+    ]));
     root.appendChild(h('div', { class: 'card-back' }, [card]));
     root.hidden = false;
-    var t0 = performance.now(), N = d.harvest, red = false;
+    var t0 = performance.now(), red = false;
     try { red = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { }
     if (red || N <= 0) big.textContent = String(N);
     else (function tick(now) { var p = Math.min(1, (now - t0) / 900); big.textContent = String(Math.round(N * (1 - Math.pow(1 - p, 3)))); if (p < 1 && big.isConnected) requestAnimationFrame(tick); })(t0);
@@ -660,17 +675,25 @@
   function finalCard(root, d, hd) {
     clear(root);
     var stars = h('div', { class: 'fc-stars', role: 'img', 'aria-label': d.stars + ' 顆星' }, [1, 2, 3].map(function (i) { return starSVG(i <= d.stars); }));
-    var mx = Math.max.apply(null, d.harvests.concat([1]));
-    var bars = h('div', { class: 'fc-bars', role: 'img', 'aria-label': '五年收成' }, d.harvests.map(function (v, i) {
-      return h('div', { class: 'fc-bar' }, [h('i', { style: 'height:' + Math.max(6, Math.round(v / mx * 54)) + 'px' }), h('span', { class: 'num', text: String(Math.round(v)) })]);
+    var bars;
+    if (d.yearPts) bars = h('div', { class: 'fc-bars', id: 'fc-bars', role: 'img', 'aria-label': '每年得分' }, d.yearPts.map(function (y) {
+      return h('div', { class: 'fc-bar' }, [h('i', { style: 'height:' + Math.max(6, Math.round(y.pts / y.max * 54)) + 'px' }), h('span', { class: 'num', text: String(y.pts) })]);
     }));
+    else {
+      var mx = Math.max.apply(null, d.harvests.concat([1]));
+      bars = h('div', { class: 'fc-bars', id: 'fc-bars', role: 'img', 'aria-label': '五年收成' }, d.harvests.map(function (v) {
+        return h('div', { class: 'fc-bar' }, [h('i', { style: 'height:' + Math.max(6, Math.round(v / mx * 54)) + 'px' }), h('span', { class: 'num', text: String(Math.round(v)) })]);
+      }));
+    }
     var msg = h('p', { class: 'ex-msg', id: 'final-img-msg', role: 'status', hidden: '' });
     var card = h('div', { class: 'fcard', role: 'dialog', 'aria-label': '五年結算' }, [
       h('div', { class: 'yc-kicker', text: d.scn + ' · ' + d.diff }),
       stars,
       h('div', { class: 'fc-score num', id: 'fc-score', text: String(d.score) }),
+      h('div', { class: 'fc-of', text: '/ 100 分' }),
       h('div', { class: 'fc-title', id: 'fc-title', text: d.title }),
       d.isNew ? h('div', { class: 'fc-new', text: '新紀錄' }) : (d.best != null ? h('div', { class: 'fc-best num', text: '最佳 ' + d.best }) : null),
+      d.yearPts ? h('div', { class: 'fc-cap', text: '每年得分（滿分 ' + d.yearPts[0].max + '）' }) : h('div', { class: 'fc-cap', text: '舊版紀錄：沿用舊算法，下方為每年收成' }),
       bars,
       msg,
       h('div', { class: 'fc-actions' }, [
@@ -695,7 +718,12 @@
       var rule = null;
       for (var i = 0; i < texts.length && !rule; i++) rule = ruleById(texts[i].rule);
       if (!rule) rule = ruleById(rec.headN > rec.thinN ? 'R23' : 'R22');
-      return { year: rec.year, harvest: rec.harvest, did: did, resp: texts.map(function (t) { return t.text; }), learn: rule ? { title: rule.topic, text: rule.response } : null };
+      var pt = rec.points || null, tryNext = null;
+      if (pt) {
+        var dt = pt.detail || {};
+        tryNext = dt.remaining > 0 ? '還有 ' + dt.remaining + ' 根該處理的枝沒剪，下次先找出來。' : (dt.over ? '剪太多了，剪掉的葉別超過建議的比例。' : (dt.penalty > 0 ? '有幾刀剪到不該剪的枝，下次先看說明再剪。' : '這一年處理得很好。'));
+      }
+      return { year: rec.year, harvest: rec.harvest, did: did, pts: pt, cuts: rec.cutNotes || null, tryNext: tryNext, resp: texts.map(function (t) { return t.text; }), learn: rule ? { title: rule.topic, text: rule.response } : null };
     });
     var next = review.improvements.slice(0, 2).map(function (x) { return x.text; });
     if (!next.length) next = ['這次沒有明顯落後的項目。換一棵樹，或調高難度再試一次。'];
@@ -714,15 +742,22 @@
         return;
       }
       var y = d.years[i];
+      detail.appendChild(h('h3', { text: '第 ' + y.year + ' 年　' + (y.pts ? y.pts.total + ' 分' : '— 分') }));
       detail.appendChild(h('h3', { text: '第 ' + y.year + ' 年冬，你做了什麼' }));
       detail.appendChild(h('p', { class: 'rv-p', text: y.did }));
+      if (y.pts) {
+        if (y.cuts && y.cuts.length) detail.appendChild(h('ul', { class: 'yc-cuts' }, y.cuts.map(function (n) { return h('li', { text: cutNoteLine(n) }); })));
+        detail.appendChild(h('p', { class: 'rv-p' }, [h('b', { text: '剪枝 ' + y.pts.skill + '/' + y.pts.skillMax + '　樹況 ' + y.pts.cond + '/' + y.pts.condMax })]));
+        detail.appendChild(h('div', { class: 'yc-tags' }, y.pts.items.map(function (it) { return h('span', { class: 'ytag t' + (it.pts >= 4 ? 'hi' : (it.pts >= 2 ? 'mid' : 'lo')), text: itemText(it) }); })));
+      } else detail.appendChild(h('p', { class: 'muted', text: '舊版紀錄，沒有這一年的分數。' }));
       detail.appendChild(h('h3', { text: '隔年樹怎麼回應' }));
       (y.resp.length ? y.resp : ['樹照著自己的節奏長。']).forEach(function (t) { detail.appendChild(h('p', { class: 'rv-p', text: t })); });
+      if (y.tryNext) detail.appendChild(h('p', { class: 'rv-p rv-try' }, [h('b', { text: '下次可以試試　' }), y.tryNext]));
       if (y.learn) detail.appendChild(h('div', { class: 'rv-learn' }, [h('div', { class: 'rv-learn-k', text: '學到的事 · ' + y.learn.title }), h('p', { text: y.learn.text })]));
     }
     d.years.forEach(function (y, i) {
       var th = d.thumbs[y.year] ? h('img', { src: d.thumbs[y.year], alt: '第 ' + y.year + ' 年的樹', width: '96', height: '120' }) : h('div', { class: 'rv-ph' }, [flowerSVG(36)]);
-      var b = h('button', { type: 'button', class: 'rv-cell', role: 'tab', 'data-year': y.year, 'aria-selected': 'false' }, [th, h('span', { class: 'rv-y', text: '第 ' + y.year + ' 年' }), h('span', { class: 'rv-h num', text: y.harvest + ' 顆' })]);
+      var b = h('button', { type: 'button', class: 'rv-cell', role: 'tab', 'data-year': y.year, 'aria-selected': 'false' }, [th, h('span', { class: 'rv-y', text: '第 ' + y.year + ' 年' }), h('span', { class: 'rv-h num', text: y.pts ? y.pts.total + ' 分' : y.harvest + ' 顆' })]);
       b.addEventListener('click', function () { show(i); });
       cells.appendChild(b);
     });
@@ -767,7 +802,7 @@
   OC.ui = {
     init: init, h: h, $: $, clear: clear, svg: svg, flowerSVG: flowerSVG, soundIcon: soundIcon, handSVG: handSVG, DIFF: DIFF, SCN_LABEL: SCN_LABEL,
     renderHome: renderHome, updateStateBar: updateStateBar, describeBranch: describeBranch, renderInfo: renderInfo, renderPick: renderPick, closePick: closePick, branchLine: branchLine, densText: densText, judge: judge, cutStats: cutStats, actCandidates: actCandidates, pullbackT: pullbackT, leaveDialog: leaveDialog, buildBadges: buildBadges, firstSentence: firstSentence,
-    yearCard: yearCard, closeCard: closeCard, finalCard: finalCard, reviewData: reviewData, renderReview: renderReview, renderMenu: renderMenu,
+    yearCard: yearCard, ratingLine: ratingLine, cutNoteLine: cutNoteLine, closeCard: closeCard, finalCard: finalCard, reviewData: reviewData, renderReview: renderReview, renderMenu: renderMenu,
     renderNotes: renderNotes, renderGuide: renderGuide, isCandidate: isCandidate, hintCandidates: hintCandidates, drawChart: drawChart
   };
 })();

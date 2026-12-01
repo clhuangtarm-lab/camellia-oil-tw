@@ -1,4 +1,4 @@
-// 遊戲流程驗收（GAME-DESIGN §11、§5.1，以及 GAME-DESIGN-v05 §10）
+// 遊戲流程驗收（GAME-DESIGN §11、§5.1，GAME-DESIGN-v05 §10，以及 GAME-DESIGN-v06 §9、§11）
 // 先在 dist/ 執行 python3 -m http.server 8770，或以環境變數 BASE 指定網址
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
@@ -11,7 +11,7 @@ function hook(page, tag) {
   page.on('console', m => { if (m.type() === 'error') errors.push(tag + ' console: ' + m.text()); });
   page.on('pageerror', e => errors.push(tag + ' pageerror: ' + e.message));
 }
-const shot = (page, name) => page.screenshot({ path: path.join(OUT, 'v05-' + name + '.png') });
+const shot = (page, name) => page.screenshot({ path: path.join(OUT, 'v06-' + name + '.png') });
 const textLen = page => page.evaluate(() => document.body.innerText.replace(/\s/g, '').length);
 const noCodes = page => page.evaluate(() => !/\b[SR]\d{2}\b/.test(document.body.innerText));
 const overflow = async (page, tag) => {
@@ -96,7 +96,7 @@ async function startGame(page, scn, diff) {
   await page.click('.menu-box [data-k="music"]'); st = await page.evaluate(() => window.OC.audio.status());
   ok('選單：背景音樂獨立開關', !st.music && st.ambient && st.sfx);
   await page.click('.menu-box [data-k="music"]');
-  await page.click('.menu-box .icon-btn');
+  await page.click('.menu-box .menu-x');
 
   // ---- §2 焦點式教學（9 步）----
   await page.click('#btn-tutorial'); await page.waitForSelector('#screen-field:not([hidden])'); await sleep(page, 900);
@@ -120,6 +120,10 @@ async function startGame(page, scn, diff) {
       ok(tag + ' 步驟 ' + n + '：說明卡不遮住挖空的目標', i.hole.w > 8 && noOverlap, JSON.stringify([i.card, i.hole]));
     }
     ok(tag + ' 步驟 ' + n + '：「✕ 結束練習」可用', (await exitUsable(page)) && i.exit === '結束練習');
+    if (kind === 'open') {
+      const tgt = await page.evaluate(() => { const h = document.getElementById('tut-hole').getBoundingClientRect(); const e = document.elementFromPoint(h.left + h.width / 2, h.top + h.height / 2); return !!e && !e.closest('#tut-blk') && !!e.closest('#rot-row'); });
+      ok(tag + ' 步驟 ' + n + '：旋轉按鈕可點，其他地方（含拖曳樹）不被擋住', tgt);
+    }
     if (kind === 'action') {
       const pass = await page.evaluate(() => { const h = document.getElementById('tut-hole').getBoundingClientRect(); const e = document.elementFromPoint(h.left + h.width / 2, h.top + h.height / 2); return !!e && !e.closest('#tut-blk'); });
       ok(tag + ' 步驟 ' + n + '：目標處可點（遮罩讓出）', pass);
@@ -139,11 +143,9 @@ async function startGame(page, scn, diff) {
   ok('教學：不寫入存檔', await page.evaluate(() => localStorage.getItem('oc.save') === null));
   await page.click('#tut-next'); await sleep(page, 500);
   // 2 旋轉
-  await shot(page, 'tutorial-2'); await checkTutStep(page, '教學', 2, 'action');
-  const hole2 = await page.evaluate(() => { const h = document.getElementById('tut-hole').getBoundingClientRect(); return { x: h.left + h.width / 2, y: h.top + h.height / 2 }; });
-  await page.mouse.move(hole2.x - 100, hole2.y); await page.mouse.down(); await page.mouse.move(hole2.x, hole2.y, { steps: 8 }); await page.mouse.move(hole2.x + 100, hole2.y, { steps: 8 }); await page.mouse.up();
-  await sleep(page, 900);
-  ok('教學 2：拖曳超過 30° 後進入步驟 3', await page.evaluate(() => window.OCApp.S.tutorial.step) === 3, 'yaw=' + await page.evaluate(() => window.OCApp.S.cam.yaw.toFixed(1)));
+  await shot(page, 'tutorial-2'); await checkTutStep(page, '教學', 2, 'open');
+  await page.click('#btn-rot-l'); await sleep(page, 1200);
+  ok('教學 2：按「左轉」後（yaw ≥ 30°）進入步驟 3', await page.evaluate(() => window.OCApp.S.tutorial.step) === 3, 'yaw=' + await page.evaluate(() => window.OCApp.S.cam.yaw.toFixed(1)));
   // 3 提示
   await shot(page, 'tutorial-3'); await checkTutStep(page, '教學', 3, 'action');
   await page.click('#btn-hints'); await sleep(page, 900);
@@ -151,13 +153,8 @@ async function startGame(page, scn, diff) {
   // 4 選枝
   await sleep(page, 400);
   await shot(page, 'tutorial-4'); await checkTutStep(page, '教學', 4, 'action');
-  for (const t of [0.5, 0.3, 0.7, 0.4]) {
-    const pt = await page.evaluate(t => { const A = window.OCApp, T = A.S.tutorial; const p = A.renderer.pointAt(T.target, t); return { x: p.x, y: p.y }; }, t);
-    await page.mouse.click(pt.x, pt.y); await sleep(page, 300);
-    if ((await page.evaluate(() => window.OCApp.S.tutorial.step)) >= 5) break;
-  }
-  await sleep(page, 700);
-  ok('教學 4：點選發光的枝後進入步驟 5', await page.evaluate(() => window.OCApp.S.tutorial.step) === 5);
+  await page.click('#btn-next'); await sleep(page, 1300);
+  ok('教學 4：按「下一根」後進入步驟 5（面板開啟）', await page.evaluate(() => window.OCApp.S.tutorial.step) === 5 && await page.locator('#info-panel:not([hidden])').count() === 1);
   // 5 說明面板
   await sleep(page, 300);
   await shot(page, 'tutorial-5'); await checkTutStep(page, '教學', 5, 'info');
@@ -182,10 +179,11 @@ async function startGame(page, scn, diff) {
   await page.click('#btn-advance', { force: true }); await page.waitForSelector('#btn-skip', { state: 'visible' }); await sleep(page, 500);
   ok('教學 9：播放時遮罩收起，離開鈕仍可用', await page.evaluate(() => document.getElementById('tut').hidden) && await exitUsable(page));
   await page.click('#btn-skip'); await page.waitForSelector('.ycard'); await sleep(page, 1000);
+  ok('教學：年度小卡顯示分數（練習不計分、不寫 oc.best2）', /今年\s*\d+\s*分/.test(await page.locator('.ycard').innerText()) && await page.evaluate(() => localStorage.getItem('oc.best2') === null));
   ok('教學：年度小卡有「結束練習」鈕', await exitUsable(page) && (await page.locator('#exit-txt').textContent()) === '結束練習');
   await page.click('#yc-next'); await sleep(page, 600);
   await shot(page, 'tutorial-end');
-  ok('教學：結尾卡文字', (await page.locator('#tut-text').innerText()).includes('練習結束'));
+  ok('教學：結尾卡文字（練習結束、練習不計分）', (await page.locator('#tut-text').innerText()).includes('練習結束') && (await page.locator('#tut-text').innerText()).includes('練習不計分'));
   await page.click('#tut-next'); await sleep(page, 500);
   ok('教學：完成後回開場且記錄 oc.tutorialDone、不留存檔', new URL(page.url()).hash === '#home' && await page.evaluate(() => localStorage.getItem('oc.tutorialDone') === '1' && localStorage.getItem('oc.save') === null));
 
@@ -240,7 +238,7 @@ async function startGame(page, scn, diff) {
   ok('旋轉 137° 後 hitTest 取樣 20 次命中率 ≥ 80%', hit90[1] >= 15 && hit90[0] / hit90[1] >= 0.8, hit90.join('/'));
   await page.evaluate(() => window.OCApp.camTo({ yaw: 180 }, 0)); await sleep(page, 300);
   await shot(page, 'rotate-180');
-  ok('旋轉時右下有指南針', await page.locator('#compass:visible').count() === 1 && (await page.getAttribute('#compass-needle', 'transform')).includes('-180'));
+  ok('已移除指南針', await page.locator('#compass').count() === 0);
   await page.evaluate(() => window.OCApp.camTo({ yaw: 0 }, 0));
   const z0 = await page.evaluate(() => window.OCApp.S.cam.zoom);
   await page.click('#btn-zoom-in'); await page.click('#btn-zoom-in'); await sleep(page, 500);
@@ -262,12 +260,12 @@ async function startGame(page, scn, diff) {
     const q = s => { const e = el.querySelector(s); return e ? e.innerText.trim() : null; };
     return { vis: !el.hidden, w: r.width, verdict: q('.ip-verdict'), type: q('.ip-type'), adv: q('.ip-advtag'), meta: q('.ip-meta'), desc: q('.ip-desc'), advice: q('.ip-advice'), nums: q('.ip-nums'), cut: q('#ip-cut'), parent: q('#ip-parent'), mid: q('#ip-mid'), more: q('.ip-more summary'), icon: !!el.querySelector('canvas'), text: el.innerText.replace(/\s/g, '') };
   });
-  ok('說明面板：桌面寬 380px', pn.vis && Math.abs(pn.w - 380) < 2, String(pn.w));
-  ok('說明面板：判定標籤（該處理／可以留／骨架枝）', ['該處理', '可以留', '骨架枝'].includes(pn.verdict), pn.verdict);
+  ok('說明面板：桌面寬 400px', pn.vis && Math.abs(pn.w - 400) < 2, String(pn.w));
+  ok('說明面板：判定標籤含符號（✂ 該處理／✓ 可以留／◆ 骨架枝）', ['✂ 該處理', '✓ 可以留', '◆ 骨架枝'].includes(pn.verdict), pn.verdict);
   ok('說明面板：類型、建議剪法、圖示', pn.type && pn.adv && pn.icon && ['疏剪', '短截', '回縮', '不剪'].includes(pn.adv), pn.type + '/' + pn.adv);
   ok('說明面板：資料行「N 年生 · 長 N cm · 方向」', /^\d+ 年生 · 長 \d+ cm · (直立|斜上|斜向|水平|下垂)$/.test(pn.meta || ''), pn.meta);
   ok('說明面板：一句說明、建議剪法說明、剪了會怎樣、數字列', !!pn.desc && !!pn.advice && /剪了會怎樣/.test(pn.more || '') && /這一剪會帶走/.test(pn.nums || ''), pn.nums);
-  ok('說明面板：剪／粗一層／從中間剪', /^✂ 剪/.test(pn.cut || '') && pn.parent === '↑ 粗一層' && pn.mid === '從中間剪');
+  ok('說明面板：剪／改選母枝／從中間剪', /^✂ 剪/.test(pn.cut || '') && pn.parent === '改選母枝' && pn.mid === '從中間剪');
   ok('說明面板：無代號', !/[SR]\d{2}/.test(pn.text));
   await page.click('#info-panel .ip-more summary'); await sleep(page, 150);
   ok('說明面板：「剪了會怎樣」可展開並顯示留下會怎樣', await page.evaluate(() => document.querySelector('.ip-more').open && /留下/.test(document.querySelector('.ip-more').innerText) && /帶走花芽/.test(document.querySelector('.ip-more').innerText)));
@@ -276,7 +274,7 @@ async function startGame(page, scn, diff) {
   ok('說明面板：沒有遮住被選的枝', await page.evaluate(() => { const A = window.OCApp, p = A.renderer.pointAt(A.S.selected.id, Math.max(0.3, A.S.selected.t)), r = document.getElementById('info-panel').getBoundingClientRect(); return !(p.x > r.left && p.x < r.right && p.y > r.top && p.y < r.bottom); }));
   const parentBefore = await page.evaluate(() => { const A = window.OCApp, b = A.S.tree.branches.get(A.S.selected.id); return { id: b.id, parent: b.parentId }; });
   await page.click('#ip-parent'); await sleep(page, 300);
-  ok('「粗一層」：selected 變為母枝', await page.evaluate(() => window.OCApp.S.selected.id) === parentBefore.parent);
+  ok('「改選母枝」：selected 變為母枝', await page.evaluate(() => window.OCApp.S.selected.id) === parentBefore.parent);
   await page.click('#ip-mid'); await sleep(page, 200);
   ok('「從中間剪」：剪點 t=0.5（短截）', await page.evaluate(() => window.OCApp.S.selected.t) === 0.5 && /短截|剪/.test(await page.locator('#ip-cut').textContent()));
   await page.keyboard.press('Escape'); await sleep(page, 200);
@@ -302,8 +300,9 @@ async function startGame(page, scn, diff) {
   await shot(page, 'cut-float');
   await sleep(page, 900);
   const bar = await page.evaluate(() => ({ loss: document.getElementById('sb-loss-txt').textContent, dens: document.getElementById('sb-density-txt').textContent, buds: document.getElementById('sb-buds-txt').textContent, txt: document.getElementById('statebar').innerText.replace(/\s/g, ''), w: document.getElementById('statebar').getBoundingClientRect().width }));
-  ok('樹況條：夏天會多密／剪掉的葉／明年花芽，且寬 ≤ 560', /夏天會多密/.test(bar.txt) && /剪掉的葉/.test(bar.txt) && /明年花芽/.test(bar.txt) && bar.w <= 561 && ['疏', '剛好', '偏密', '過密'].includes(bar.dens) && /^約 \d+ 個$/.test(bar.buds), JSON.stringify(bar));
-  ok('樹況條：剪了有活葉的枝 → 剪掉的葉增加；剪枯枝 → 不變', liveLeaf > 0.05 ? parseFloat(bar.loss) > parseFloat(lossBefore) : parseFloat(bar.loss) === parseFloat(lossBefore), lossBefore + ' → ' + bar.loss + '（被剪枝活葉 ' + liveLeaf.toFixed(2) + '）');
+  ok('樹況條：夏天長密了嗎／剪掉的葉子／明年花芽，且寬 ≤ 560；狀態含 ✓△✕ 符號', /夏天長密了嗎/.test(bar.txt) && /剪掉的葉子/.test(bar.txt) && /明年花芽/.test(bar.txt) && bar.w <= 561 && ['△ 偏疏', '✓ 剛好', '△ 偏密', '✕ 過密'].includes(bar.dens) && /^(✓|△|✕) .+\d+%$/.test(bar.loss) && /^約 \d+ 個$/.test(bar.buds), JSON.stringify(bar));
+  const pct = t => parseFloat((String(t).match(/(\d+(?:\.\d+)?)%/) || [0, 0])[1]);
+  ok('樹況條：剪了有活葉的枝 → 剪掉的葉增加；剪枯枝 → 不變', liveLeaf > 0.05 ? pct(bar.loss) > pct(lossBefore) : pct(bar.loss) === pct(lossBefore), lossBefore + ' → ' + bar.loss + '（被剪枝活葉 ' + liveLeaf.toFixed(2) + '）');
   const coach = await page.evaluate(() => ({ main: document.getElementById('coach-main').innerText, pills: [...document.querySelectorAll('#coach-pills span')].map(e => e.innerText) }));
   ok('教練提示：主句 ≤ 30 字與小膠囊', coach.main.length > 0 && coach.main.length <= 30 && coach.pills.length === 2 && /春天冒強枝 (少|中|多)/.test(coach.pills[0]) && /夏天 /.test(coach.pills[1]), JSON.stringify(coach));
   await shot(page, 'winter-hud');
@@ -327,7 +326,7 @@ async function startGame(page, scn, diff) {
   await cutSome(page, 2);
   await shot(page, 'winter-cut');
   const pruneLen = await textLen(page);
-  ok('字數：修剪畫面（未選枝，含樹況條與按鈕）≤ 110', pruneLen <= 110, pruneLen + ' 字');
+  ok('字數：修剪畫面（未選枝，含樹況條、按鈕與計分膠囊）≤ 140', pruneLen <= 140, pruneLen + ' 字');
   ok('修剪畫面：無代號', await noCodes(page));
   const logBeforeLeave = await page.evaluate(() => window.OCApp.S.tree.log.length);
   await page.click('#btn-exit'); await page.waitForSelector('#leave-save');
@@ -436,13 +435,15 @@ async function startGame(page, scn, diff) {
   ok('結算：右上有「✕ 離開」', await exitUsable(page));
   const fin = await page.evaluate(() => ({ score: +document.getElementById('fc-score').textContent, title: document.getElementById('fc-title').textContent, stars: document.querySelectorAll('.fc-stars .star.on').length }));
   const expectTitle = fin.score >= 80 ? '油茶職人' : fin.score >= 65 ? '修剪好手' : fin.score >= 50 ? '田間學徒' : '油茶新手';
-  ok('結算：分數 0–100、頭銜符合門檻、星等 1–3', fin.score >= 0 && fin.score <= 100 && fin.title === expectTitle && fin.stars >= 1 && fin.stars <= 3, JSON.stringify(fin));
-  ok('結算：oc.best 已記錄', await page.evaluate(() => { const b = JSON.parse(localStorage.getItem('oc.best') || '{}'); return typeof b['mature:normal'] === 'number'; }));
+  ok('結算：總分為 0–100 的整數、頭銜屬於四種之一且符合門檻、星等 0–3', Number.isInteger(fin.score) && fin.score >= 0 && fin.score <= 100 && fin.title === expectTitle && fin.stars === (fin.score >= 80 ? 3 : fin.score >= 65 ? 2 : fin.score >= 50 ? 1 : 0), JSON.stringify(fin));
+  ok('結算：總分 = OC.score.total × 難度倍率（一般 1.0）', await page.evaluate(() => Math.min(100, Math.round(window.OC.score.total(window.OCApp.S.tree).score)) === +document.getElementById('fc-score').textContent));
+  ok('結算：長條圖畫每年得分（5 根、值 0–20）', await page.evaluate(() => { const v = [...document.querySelectorAll('#fc-bars .fc-bar span')].map(e => +e.textContent); return v.length === 5 && v.every(x => x >= 0 && x <= 20); }));
+  ok('結算：oc.best2 已寫入、舊的 oc.best 不動', await page.evaluate(() => { const b = JSON.parse(localStorage.getItem('oc.best2') || '{}'); return typeof b['mature:normal'] === 'number' && localStorage.getItem('oc.best') === null; }));
   ok('結算：免責聲明', (await page.locator('.fcard').textContent()).includes('教育用相對指數'));
   ok('結算：無代號', await noCodes(page));
   await overflow(page, '結算 1280');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('.fcard').getByRole('button', { name: '下載結果圖' }).click()]);
-  const png = path.join(OUT, 'v05-result.png'); await dl.saveAs(png);
+  const png = path.join(OUT, 'v06-result.png'); await dl.saveAs(png);
   ok('下載結果圖 > 50KB', fs.statSync(png).size > 50 * 1024, fs.statSync(png).size + ' bytes');
   // 回顧
   await page.getByRole('button', { name: '為什麼會這樣？' }).click(); await page.waitForSelector('#screen-review:not([hidden])');
@@ -542,8 +543,11 @@ async function startGame(page, scn, diff) {
   await cutSome(r, 1);
   ok('減少動態：不產生掉落特效', await r.evaluate(() => !window.OCApp.renderer.busy));
   await r.click('#btn-advance'); await r.waitForSelector('#speed:not([hidden])');
+  const states0 = await r.evaluate(() => document.querySelector('#speed [aria-pressed="true"]').dataset.sp);
+  ok('預設播放速度為「慢」', states0 === 'slow');
   const states = await r.evaluate(() => new Promise(res => { const seen = new Set(); const t0 = performance.now(); (function f() { const pb = window.OCApp.S.pb; if (pb) seen.add(pb.p); if (performance.now() - t0 < 6500 && pb) requestAnimationFrame(f); else res([...seen]); })(); }));
   ok('減少動態：季節播放只在 4 個節點間切換（淡入）', states.length > 0 && states.length <= 4 && states.every(p => [0.25, 0.5, 0.75, 1].includes(p)), JSON.stringify(states));
+  await r.click('#speed [data-sp="fast"]');
   await r.waitForSelector('.ycard', { timeout: 10000 });
   await rctx.close();
 
