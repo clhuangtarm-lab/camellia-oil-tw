@@ -31,6 +31,9 @@
   var GRASS_A = ['#97B27C', '#9CC070', '#7FAE5C', '#B3A75E'], GRASS_B = ['#82A068', '#86AE5C', '#6B9A4A', '#9C9150'];
   var BACKT = ['#4F7A4A', '#63964A', '#3F7A3A', '#5E7A3A'];
   var LEAF_D = ['#33502E', '#4C7A33', '#2B4724', '#3A5128'], LEAF_L = ['#4A6A42', '#6C9A47', '#3F6B33', '#566F38'];
+  var SUN_HALO = ['#FFFBEA', '#FFF8D6', '#FFF6CC', '#FFE2AA'], SUN_TAN = Math.tan(24 * Math.PI / 180);
+  // 光照疊圖色階：暗藍 → 青綠 → 亮黃（明度單調上升，不靠紅綠分辨），與畫面上的圖例相同
+  function lightCol(v) { var u = clamp(v, 0, 1); return u < 0.45 ? mixA('#16273F', '#3F7D78', u / 0.45) : mixA('#3F7D78', '#F7D25C', (u - 0.45) / 0.55); }
   var CLOUD = ['#F4F5F2', '#FFFFFF', '#FFFFFF', '#FFF6E2'];
   var MIST = [0.45, 0.26, 0.04, 0.16];
 
@@ -86,11 +89,6 @@
       var gy = lay.gy, hor = lay.hor;
       var g = c.createLinearGradient(0, 0, 0, hor + 20); g.addColorStop(0, SKY_T[k]); g.addColorStop(1, SKY_B[k]);
       c.fillStyle = g; c.fillRect(0, 0, W, H);
-      // 日光暈
-      var sx = W * (k === 3 ? 0.78 : 0.2), sy = H * (k === 2 ? 0.14 : 0.2);
-      var rg = c.createRadialGradient(sx, sy, 0, sx, sy, H * 0.35);
-      rg.addColorStop(0, k === 0 ? 'rgba(255,255,255,0.35)' : (k === 3 ? 'rgba(255,226,170,0.5)' : 'rgba(255,248,214,0.5)')); rg.addColorStop(1, 'rgba(255,255,255,0)');
-      c.fillStyle = rg; c.fillRect(0, 0, W, H);
       // 遠山 2 層
       var far = ridge(11, 60, hor - H * 0.06, H * 0.085, 0.05), near = ridge(29, 60, hor + H * 0.03, H * 0.075, 0.07);
       fillRidge(c, far, H, MT_FAR[k]);
@@ -271,11 +269,22 @@
         ctx.fillStyle = '#F4EED9'; ctx.fillRect(-4, -4, W + 8, H + 8);
         ctx.strokeStyle = 'rgba(122,86,56,0.25)'; ctx.lineWidth = 1;
         for (var rr = 100; rr <= 400; rr += 100) { ctx.beginPath(); ctx.arc(F.cx, F.cy, rr * s, 0, TAU); ctx.stroke(); }
-        ctx.fillStyle = col.muted; ctx.font = '12px ' + col['font-body']; ctx.fillText('俯視　上方為北', 14, 24);
+        ctx.fillStyle = col.muted; ctx.font = '12px ' + col['font-body']; ctx.fillText('俯視　左方為南', 14, 24);
       } else {
         var k0 = Math.floor(sp) % 4, f0 = sp - Math.floor(sp);
         ctx.drawImage(bgFor(k0), 0, 0, W, H);
         if (f0 > 0.003) { ctx.globalAlpha = f0; ctx.drawImage(bgFor((k0 + 1) % 4), 0, 0, W, H); ctx.globalAlpha = 1; }
+        if (overlay === 'light') { ctx.fillStyle = 'rgba(28,40,24,0.38)'; ctx.fillRect(0, 0, W, H); }
+        // 太陽：固定在南邊（世界座標 -x），樹轉它也跟著轉；轉到背後就看不到
+        var sunBack = -syw, sunA = clamp((sunBack + 0.45) / 0.35, 0, 1);
+        if (sunA > 0.01) {
+          var sunX = clamp(F.cx - cyw * W * 0.42, safe.l + 40, W - safe.r - (W < 600 ? 10 : 50)), sunY = Math.max(H * 0.15, safe.t + (W >= 900 ? 26 : (overlay === 'light' ? 132 : 40))), sunR = W < 600 ? 19 : 27;
+          var halo = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, H * 0.32);
+          halo.addColorStop(0, css(pal(SUN_HALO, sp), 0.85 * sunA)); halo.addColorStop(1, css(pal(SUN_HALO, sp), 0));
+          ctx.fillStyle = halo; ctx.fillRect(0, 0, W, H);
+          ctx.globalAlpha = sunA; ctx.fillStyle = '#F6CF5A'; ctx.beginPath(); ctx.arc(sunX, sunY, sunR, 0, TAU); ctx.fill();
+          ctx.strokeStyle = '#FFF3C4'; ctx.lineWidth = 3; ctx.stroke(); ctx.globalAlpha = 1;
+        }
         // 雲
         var cc = css(pal(CLOUD, sp), 0.8);
         for (var ci = 0; ci < 3; ci++) {
@@ -286,7 +295,6 @@
             ctx.beginPath(); ctx.ellipse(x + e[0] * sz, y + e[1] * sz, e[2] * sz, e[3] * sz, 0, 0, TAU); ctx.fill();
           });
         }
-        if (overlay === 'light') { ctx.fillStyle = 'rgba(28,40,24,0.38)'; ctx.fillRect(0, 0, W, H); }
       }
 
       function pj(p) {
@@ -303,8 +311,12 @@
         tree.branches.forEach(function (b) { if (b.order < 1 || b.health === 'dead') return; var xr2 = b.p1.x * cyw - b.p1.y * syw; if (xr2 < sMin) sMin = xr2; if (xr2 > sMax) sMax = xr2; });
         if (sMin > sMax) { sMin = -60; sMax = 60; }
         var sw = Math.max(30, (sMax - sMin) / 2 * 0.95), scx = (sMax + sMin) / 2;
-        ctx.fillStyle = 'rgba(40,50,30,0.16)'; ctx.beginPath(); ctx.ellipse(base0.x + scx * s, base0.y + 4, sw * s, 9 * Math.max(0.8, s * 0.35) * (0.8 + 0.2 * Math.abs(cyw)), 0, 0, TAU); ctx.fill();
+        // 影子往北邊（背陽側）偏
+        var shB = pj({ x: (F.hMax || 100) * 0.5 * SUN_TAN, y: 0, z: 0 });
+        ctx.fillStyle = 'rgba(40,50,30,0.2)'; ctx.beginPath(); ctx.ellipse(shB.x + scx * s, shB.y + 4, sw * s, 9 * Math.max(0.8, s * 0.35) * (0.8 + 0.2 * Math.abs(cyw)), 0, 0, TAU); ctx.fill();
       }
+
+      if (!top && overlay === 'light') drawBeams(pj, F, now);
 
       // ---- 建立枝條幾何 ----
       var winter = tree.season === 'winter';
@@ -416,7 +428,7 @@
       var Lpx = clamp(6.8 * s, 8.5, 20);
       var shadeAmt = 0.15 + 0.38 * sstep(1.4, 2.2, sp) * (1 - sstep(2.9, 3.6, sp));
       var cD = pal(LEAF_D, sp), cL = pal(LEAF_L, sp);
-      var lightA = '#1f3a5c', lightB = '#e8b53c';
+      var Rs = Math.max(30, (tree.stats && tree.stats.crownR) || 60);
       var items = [];
       if (!top) {
         list.forEach(function (b) {
@@ -428,10 +440,13 @@
           var lf = b.leaf * (isNew ? Math.max(0.05, open) : 1);
           var n = Math.min(90, Math.ceil(lf * 21)); if (n < 1) return;
           var A, B;
-          if (overlay === 'light') { A = mixA(lightA, lightB, b.light); B = mixA(lightA, lightB, clamp(b.light + 0.14, 0, 1)); }
+          if (overlay === 'light') { A = lightCol(b.light); B = lightCol(b.light + 0.08); }
           else {
-            var dk = clamp((1 - b.light) * shadeAmt * 1.15, 0, 0.6);
+            // 背光處較暗；向陽側的葉子帶暖色、背陽側偏冷
+            var dk = clamp((1 - b.light) * (shadeAmt * 1.15 + 0.22), 0, 0.62), so = clamp(-b.p1.x / Rs, -1, 1);
             A = mixA(cD, '#16240F', dk); B = mixA(cL, '#16240F', dk * 0.8);
+            if (so > 0) { A = mixA(A, '#E3BE4E', 0.34 * so * b.light); B = mixA(B, '#F3DC86', 0.42 * so * b.light); }
+            else { A = mixA(A, '#1B3A33', -0.36 * so); B = mixA(B, '#2A4A40', -0.36 * so); }
             if (b.health === 'weak') { A = mixA(A, '#8A8470', 0.45); B = mixA(B, '#8A8470', 0.45); }
             var fresh = isNew ? 1 - clamp((sp - 1.0) / 1.4, 0, 1) : 0;
             if (fresh > 0) { A = mixA(A, '#8FB069', 0.55 * fresh); B = mixA(B, '#B6D58C', 0.6 * fresh); }
@@ -473,7 +488,7 @@
       } else list.forEach(function (b) { // 俯視：葉團
         var g = geo.get(b.id); if (b.leaf <= 0 || b.health === 'dead' || g.hidden) return;
         var rad = Math.sqrt(b.leaf) * s * 2.8; if (rad < 1.5) return;
-        ctx.globalAlpha = 0.3; ctx.fillStyle = overlay === 'light' ? mix(lightA, lightB, b.light) : '#3A5128';
+        ctx.globalAlpha = 0.3; ctx.fillStyle = overlay === 'light' ? css(lightCol(b.light)) : '#3A5128';
         ctx.beginPath(); ctx.arc(g.a0x + (g.a1x - g.a0x) * 0.7, g.a0y + (g.a1y - g.a0y) * 0.7, rad, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
       });
 
@@ -493,7 +508,7 @@
       var fr = clamp(2.5 * s, 5, 9.5);
       var budA = sv && sv.bud != null ? sv.bud : 1;
       var stage = tree.season;
-      if (!top) {
+      if (!top && overlay !== 'light') { // 看光照時先不畫花果，才看得到葉子的亮暗
         // 花苞
         var flowerFromBuds = winter && !tree.flowersOpen.length;
         var bloom = sv && sv.flower != null ? sv.flower : 1;
@@ -604,6 +619,9 @@
         ctx.lineCap = 'butt';
       }
 
+      // ---- 方位：向陽側（南）、背陽側（北） ----
+      if (!top && !st.noScale && !st.showHeight) drawSides(tree, pj, st.sidePad || 0);
+
       // ---- 選擇清單的編號記號 ----
       if (st.pickMarks && st.pickMarks.length && !top) {
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -650,6 +668,36 @@
       ctx.restore();
       if (st.veil > 0.01) { ctx.fillStyle = 'rgba(251,247,234,' + clamp(st.veil, 0, 1) * 0.85 + ')'; ctx.fillRect(0, 0, W, H); }
       if (st.dim > 0) { ctx.fillStyle = 'rgba(30,40,24,' + st.dim + ')'; ctx.fillRect(0, 0, W, H); }
+    }
+
+    // 光照疊圖的光線：從南邊斜照到樹冠
+    function drawBeams(pj, F, now) {
+      var hz = F.hMax || 200, R = Math.max(50, Math.min(F.rMax || 100, 220)), L = hz * 0.42 + 45, i;
+      ctx.lineCap = 'round';
+      for (i = -2; i <= 2; i++) {
+        var ex = i * R * 0.42, ez = hz * (1.04 - 0.1 * Math.abs(i)), a = pj({ x: ex - L * SUN_TAN * 1.5, y: 0, z: ez + L }), b = pj({ x: ex, y: 0, z: ez });
+        var g = ctx.createLinearGradient(a.x, a.y, b.x, b.y); g.addColorStop(0, 'rgba(255,222,120,0)'); g.addColorStop(1, 'rgba(255,222,120,0.75)');
+        ctx.strokeStyle = g; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        var an = Math.atan2(b.y - a.y, b.x - a.x); ctx.fillStyle = 'rgba(255,222,120,0.9)';
+        ctx.beginPath(); ctx.moveTo(b.x + Math.cos(an) * 10, b.y + Math.sin(an) * 10); ctx.lineTo(b.x + Math.cos(an + 2.3) * 10, b.y + Math.sin(an + 2.3) * 10); ctx.lineTo(b.x + Math.cos(an - 2.3) * 10, b.y + Math.sin(an - 2.3) * 10); ctx.closePath(); ctx.fill();
+      }
+      ctx.lineCap = 'butt';
+    }
+    // 樹腳兩側的方位牌，跟著樹轉
+    function drawSides(tree, pj, pad) {
+      var R = Math.max(45, ((tree.stats && tree.stats.crownR) || 60) * 0.8), c = pj({ x: 0, y: 0, z: 0 }), fs = fpx(15);
+      ctx.font = '700 ' + fs + 'px ' + (col['font-body'] || 'sans-serif'); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      [[-1, '向陽側（南）', '#FFF1BF', '#B8871A', '#3A2A10'], [1, '背陽側（北）', '#E3EAE0', '#5E7468', '#22332B']].forEach(function (d) {
+        var p = pj({ x: d[0] * R, y: 0, z: 0 }), w = ctx.measureText(d[1]).width + 18, hh = fs + 11;
+        // 手機窄：牌子貼著畫面內緣，兩塊牌子不重疊
+        var dx = p.x - c.x, x = c.x + (Math.abs(dx) < w * 0.56 ? (dx < 0 ? -1 : 1) * w * 0.56 : dx), y = c.y - (W < 600 ? 56 : 40) + (W < 600 ? Math.min(2, (p.y - c.y) * 1.4) : (p.y - c.y) * 1.4);
+        x = clamp(x, w / 2 + 6, W - Math.max(safe.r, pad) - w / 2 - 4);
+        if (y < 0 || y > H) return;
+        ctx.fillStyle = d[2]; ctx.strokeStyle = d[3]; ctx.lineWidth = 2; ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(x - w / 2, y - hh / 2, w, hh, 8); else ctx.rect(x - w / 2, y - hh / 2, w, hh);
+        ctx.fill(); ctx.stroke(); ctx.fillStyle = d[4]; ctx.fillText(d[1], x, y + 1);
+      });
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     }
 
     function drawPoly(p) {

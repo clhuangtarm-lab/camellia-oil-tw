@@ -14,7 +14,7 @@
 
   function create(meta) {
     return {
-      scenarioId: meta.scenarioId, seed: meta.seed, species: meta.species || 'large',
+      scenarioId: meta.scenarioId, seed: meta.seed, site: meta.site || 'flat', species: meta.species || 'large',
       age: meta.age || 1, year: 1, season: 'winter',
       branches: new Map(), rootId: null, nextId: 1,
       fruitsOnTree: [], flowersOpen: [], history: [], log: [],

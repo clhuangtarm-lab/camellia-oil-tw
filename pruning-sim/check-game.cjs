@@ -505,6 +505,24 @@ async function startGame(page, scn, diff) {
   ok('返回鍵：在遊戲中按返回 → 開出離開對話框並留在遊戲', await page.locator('#leave-root:not([hidden])').count() === 1 && new URL(page.url()).hash === '#field', page.url());
   await page.click('#leave-stay');
 
+  // ---- 向陽與受光 ----
+  await page.evaluate(() => window.OCApp.start('mature', 4242, 'normal', 'shade')); await sleep(page, 600);
+  await page.click('#btn-light'); await sleep(page, 300);
+  const lc = await page.locator('#light-card').innerText();
+  ok('光照：圖例卡列出三個部位、園地與太陽方向，提示句收起', /向陽側/.test(lc) && /背陽側/.test(lc) && /內膛/.test(lc) && /背陽坡/.test(lc) && /太陽在左邊/.test(lc) && await page.locator('#coach').isHidden(), lc.replace(/\s+/g, ' '));
+  await page.click('#btn-rot-r'); await sleep(page, 700);
+  ok('光照：轉樹後太陽方向文字跟著變', !/太陽在左邊/.test(await page.locator('#light-card').innerText()));
+  await audit(page, '桌面 光照'); await shot(page, 'light');
+  await page.evaluate(() => { const A = window.OCApp, t = A.S.tree; let id = null; t.branches.forEach(b => { if (id == null && b.order === 2 && b.health !== 'dead' && b.leaf > 0) id = b.id; }); A.selectBranch(id); }); await sleep(page, 700);
+  ok('選枝：說明列出在哪一側與受光', /(向陽側|背陽側|內膛)・受光 \d+%/.test(await page.locator('#ip-light').innerText()));
+  await page.click('#ip-x');
+  await page.click('#btn-advance'); await sleep(page, 900);
+  ok('光照：播放時收起圖例，樹用一般畫面', await page.locator('#light-card').isHidden() && await page.evaluate(() => window.OCApp.S.phase === 'playback'));
+  await page.click('#btn-skip'); await page.waitForSelector('.ycard'); await sleep(page, 300);
+  const sd = await page.evaluate(() => { const r = window.OCApp.S.tree.history[0]; return { t: document.getElementById('yc-sides').innerText.replace(/\s+/g, ' '), b: r.budSide, n: r.newBuds, site: r.site }; });
+  ok('年度小卡：三個部位的夏天花芽，加總等於全部花芽', sd.b.s + sd.b.n + sd.b['in'] === sd.n && sd.t.includes('向陽側 ' + sd.b.s) && sd.site === 'shade', JSON.stringify(sd));
+  await page.click('#yc-next'); await sleep(page, 400);
+
   // ---- 手冊與筆記（全螢幕）----
   await page.click('#btn-menu'); await page.waitForSelector('.menu-box');
   ok('選單（遊戲中）：回到開場、再看一次教學、手冊、研究筆記', await page.evaluate(() => ['回到開場', '再看一次教學', '手冊', '研究筆記', '回到好油品味'].every(t => document.querySelector('.menu-box').innerText.includes(t))));
@@ -513,9 +531,10 @@ async function startGame(page, scn, diff) {
   ok('#guide 覆蓋整個視窗（position fixed、不透明背景）', fs1.l === 0 && fs1.t === 0 && fs1.w === fs1.W && fs1.h === fs1.H && fs1.pos === 'fixed' && !/rgba\(.*, 0\)/.test(fs1.bg), JSON.stringify(fs1));
   ok('#guide 頂部有「← 回到遊戲」與頁名', fs1.bar.includes('← 回到遊戲') && fs1.bar.includes('手冊'));
   const tabs = await page.evaluate(() => [...document.querySelectorAll('.g-tab')].map(t => t.innerText));
-  ok('手冊分頁籤：怎麼玩、枝條辨識、樹形、生育曆、老樹改造、技術參考值', JSON.stringify(tabs) === JSON.stringify(['怎麼玩', '枝條辨識', '樹形', '生育曆', '老樹改造', '技術參考值']), tabs.join('/'));
-  const tabKeys = ['play', 'types', 'forms', 'cal', 'old', 'ref'];
-  for (let i = 0; i < 6; i++) {
+  ok('手冊分頁籤：怎麼玩、枝條辨識、樹形、向陽與剪法、生育曆、老樹改造、技術參考值', JSON.stringify(tabs) === JSON.stringify(['怎麼玩', '枝條辨識', '樹形', '向陽與剪法', '生育曆', '老樹改造', '技術參考值']), tabs.join('/'));
+  const tabKeys = ['play', 'types', 'forms', 'sun', 'cal', 'old', 'ref'];
+  for (let i = 0; i < 7; i++) {
+    if (tabKeys[i] === 'cal') ok('手冊「向陽與剪法」：7 則教學都有出處、來源連結 6 個', await page.locator('.tip').count() === 7 && await page.evaluate(() => [...document.querySelectorAll('.tip .src-in')].every(x => x.textContent.length > 2) && [...document.querySelectorAll('.g-src')].some(x => x.querySelectorAll('a').length === 6)));
     await page.click('.g-tab[data-tab="' + tabKeys[i] + '"]'); await sleep(page, 300);
     await shot(page, 'guide-' + tabKeys[i]);
     if (tabKeys[i] === 'play') ok('手冊「怎麼玩」：4 張圖文卡', await page.locator('.play-card').count() === 4);
@@ -623,7 +642,7 @@ async function startGame(page, scn, diff) {
       ok('§11 年度小卡：三個樹況標籤各含分數 N/4（夏天密度、修剪量、目標）', tags.length === 3 && tags.every(t => /\d\/4/.test(t)) && /^夏天密度 \d\/4 (偏疏|剛好|偏密|過密|疏)$/.test(tags[0]) && /^修剪量 \d\/4$/.test(tags[1]), JSON.stringify(tags));
       ok('§11 年度小卡：收成 N 顆茶果為次要一行', /收成 \d+ 顆茶果/.test(ct));
       await page.click('#yc-detail-btn'); await sleep(page, 200);
-      ok('§11 年度小卡：看細節 → 每一刀清單與十項指標', await page.evaluate(() => { const t = document.getElementById('yc-detail').innerText; return /這個冬天的每一刀/.test(t) && /十項指標/.test(t) && /(剪對了|方向對|可以留|花芽|骨架)/.test(t); }));
+      ok('§11 年度小卡：看細節 → 每一刀清單與十項指標', await page.evaluate(() => { const t = document.getElementById('yc-detail').innerText; return /這個冬天的每一刀/.test(t) && /十項指標/.test(t) && /(剪對了|方向對|可以留|花果|骨架)/.test(t); }));
       await shot(page, 'score-yearcard-detail');
       await page.click('#yc-detail-btn'); await sleep(page, 100);
       await shot(page, 'score-yearcard');

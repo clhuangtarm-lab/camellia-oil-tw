@@ -9,14 +9,14 @@
   function hash(s) { var h = 7; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; }
   function clamp(x, lo, hi) { return x < lo ? lo : (x > hi ? hi : x); }
 
-  function create(id, seed) {
+  function create(id, seed, site) {
     var sc = find(id);
     if (!sc) throw new Error('unknown scenario ' + id);
     var g = sc.gen, TR = OC.tree;
     var r = OC.rng((seed * 2654435761 + hash(id)) >>> 0);
     function rr(a) { return r.range(a[0], a[1]); }
     function ri(a) { return r.int(a[0], a[1]); }
-    var tree = TR.create({ scenarioId: id, seed: seed, species: sc.species, age: sc.age });
+    var tree = TR.create({ scenarioId: id, seed: seed, site: site, species: sc.species, age: sc.age });
     var age = sc.age;
     var trunk = TR.addBranch(tree, null, {
       kind: 'trunk', order: 0, t: 0, length: g.trunkLen, elev: 90, azim: 0, diameter: g.trunkDia,

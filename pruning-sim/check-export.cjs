@@ -61,8 +61,8 @@ async function cutOne(page) {
   const lines = csv.split('\r\n').filter(Boolean);
   ok('CSV 6 列', lines.length === 6, String(lines.length));
   ok('CSV 無 NaN/undefined', !/NaN|undefined/.test(csv));
-  ok('CSV 欄數一致(27：原 24 欄＋剪枝分、樹況分、年度得分)', lines.every(l => l.split(',').length === 27), lines[0]);
-  ok('CSV 新欄位有數字', /剪枝分,樹況分,年度得分$/.test(lines[0]) && lines.slice(1).every(l => /,\d+,\d+,\d+$/.test(l)), lines[1]);
+  ok('CSV 欄數一致(31：24 欄＋剪枝分、樹況分、年度得分＋園地朝向、三個部位的花芽)', lines.every(l => l.split(',').length === 31), lines[0]);
+  ok('CSV 新欄位有數字', /剪枝分,樹況分,年度得分,園地朝向,向陽側花芽,背陽側花芽,內膛花芽$/.test(lines[0]) && lines.slice(1).every(l => /,\d+,\d+,\d+,(平地|向陽坡|背陽坡),\d+,\d+,\d+$/.test(l)), lines[1]);
   console.log(lines.slice(0, 3).join('\n'));
   [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '下載備份（JSON）' }).click()]);
   const jsonP = path.join(OUT, 'backup.json'); await dl.saveAs(jsonP);

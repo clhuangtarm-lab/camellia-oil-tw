@@ -235,7 +235,7 @@
   }
 
   // ---------- 手冊（v0.5：全螢幕、分頁籤） ----------
-  var GUIDE_TABS = [['play', '怎麼玩'], ['types', '枝條辨識'], ['forms', '樹形'], ['cal', '生育曆'], ['old', '老樹改造'], ['ref', '技術參考值']];
+  var GUIDE_TABS = [['play', '怎麼玩'], ['types', '枝條辨識'], ['forms', '樹形'], ['sun', '向陽與剪法'], ['cal', '生育曆'], ['old', '老樹改造'], ['ref', '技術參考值']];
   var guideTab = 'play';
   function playIcon(kind) {
     var o = {
@@ -248,7 +248,7 @@
   }
   // 資料來源：手冊裡用名稱與連結呈現，不顯示內部代號
   function srcById(id) { return R.sources.filter(function (x) { return x.id === id; })[0] || null; }
-  var SRC_SHORT = { S03: '農業知識入口網', S04: '良好農業規範', S06: '花蓮區農業改良場', S20: '茶業改良場' };
+  var SRC_SHORT = { S03: '農業知識入口網', S04: '良好農業規範', S06: '花蓮區農業改良場', S20: '茶業改良場', S21: '湖南省林業局', S22: '湖南省林業局', S23: '惠農網', S24: '林業試驗所' };
   function srcName(id) { return SRC_SHORT[id] || (srcById(id) || {}).publisher || ''; }
   function srcLine(ids) {
     var kids = [h('b', { text: '資料來源' })];
@@ -257,6 +257,11 @@
     });
     return h('div', { class: 'g-src' }, kids);
   }
+  var SUN_FIG = '<rect width="320" height="190" rx="12" fill="#EAF1E4"/><path d="M0 160h320v18a12 12 0 0 1-12 12H12a12 12 0 0 1-12-12z" fill="#B9CC98"/>'
+    + '<circle cx="42" cy="36" r="17" fill="#F6CF5A" stroke="#B8871A" stroke-width="2"/><g stroke="#D9A520" stroke-width="4" stroke-linecap="round"><path d="M66 44l18 10M58 58l15 16"/></g>'
+    + '<path d="M160 164v-50M160 128l-34-26M160 122l34-26" stroke="#7A5638" stroke-width="7" stroke-linecap="round" fill="none"/>'
+    + '<ellipse cx="160" cy="78" rx="78" ry="50" fill="#4F6B3A"/><path d="M160 28a78 50 0 0 0 0 100z" fill="#C9B64A"/><ellipse cx="160" cy="92" rx="36" ry="26" fill="#22362E"/>'
+    + '<g font-size="15" font-weight="700" font-family="Noto Sans TC,sans-serif" text-anchor="middle"><text x="117" y="61" fill="#3A2A10">向陽側</text><text x="203" y="61" fill="#fff">背陽側</text><text x="160" y="97" fill="#fff">內膛</text><text x="42" y="180" fill="#3A2A10">南</text><text x="280" y="180" fill="#3A2A10">北</text></g>';
   function readMore(list) {
     return h('div', { class: 'g-more' }, [h('b', { text: '延伸閱讀' })].concat(list.map(function (x) {
       return h('a', { class: 'btn', href: '../articles/' + x[0] + '.html', text: x[1] });
@@ -338,6 +343,28 @@
     fm.appendChild(srcLine(['S03', 'S04']));
     fm.appendChild(readMore([['young-tree-pruning-training', '幼木修剪：從定幹到主枝培養']]));
     function drawForms(root) { Array.prototype.forEach.call(root.querySelectorAll('canvas.form-cv'), function (c) { OC.render.drawForm3d(c, c.getAttribute('data-type'), +c.getAttribute('data-yaw')); }); }
+    // 向陽與剪法
+    var sp = panels.sun;
+    sp.appendChild(h('h3', { text: '樹上哪裡比較亮' }));
+    sp.appendChild(svg('0 0 320 190', SUN_FIG, 'sun-fig'));
+    sp.appendChild(h('p', { text: '臺灣中部的太陽，一年大半時間中午偏南，樹冠南側照到的直射光比較多。樹冠外圍又比內膛亮。' }));
+    sp.appendChild(h('p', { text: '湖南的油茶試驗量到，7 到 10 月上層外側的光照約 4,974–100,372 勒克斯，下層內側只有 758–12,119 勒克斯。7 月時下層內側的果也比上層外側小，到 10 月採收時差別就不明顯了。' }));
+    sp.appendChild(h('p', { class: 'muted', text: '這個試驗把東西南北合在一起算，沒有單獨比較南側和北側。遊戲裡南北側和坡向差多少、受光過 45% 才長花芽，都是模擬設定，不是量測值。' }));
+    sp.appendChild(h('h3', { text: '園地朝向' }));
+    sp.appendChild(h('p', { text: '結果期的油茶需要充足光照。平地和緩丘陵，坡向影響不大；種在坡地，選南坡、西坡、東南坡這類向陽坡較好。幼樹比較耐陰。' }));
+    sp.appendChild(h('h3', { text: '在遊戲裡怎麼看' }));
+    sp.appendChild(h('ul', { class: 'plain g-tips' }, [
+      h('li', {}, [h('b', { text: '光照' }), '：按下去，葉子會照亮暗上色，上方列出向陽側、背陽側、內膛各有多亮，剪完看數字變多少。']),
+      h('li', {}, [h('b', { text: '點一根枝' }), '：會寫它在哪一側、受光多少，以及剪掉後內膛會變多亮。']),
+      h('li', {}, [h('b', { text: '年度小卡' }), '：比較三個部位各長出多少花芽。'])
+    ]));
+    sp.appendChild(h('h3', { text: '各地教學怎麼剪' }));
+    sp.appendChild(h('p', { class: 'muted', text: R.tutorialNote }));
+    sp.appendChild(h('div', { class: 'tip-list' }, R.tutorialTips.map(function (t) {
+      return h('article', { class: 'card tip' }, [h('h4', { text: t.title }), h('p', { text: t.text }), h('span', { class: 'src-in', text: t.sources.map(srcName).join('、') })]);
+    })));
+    sp.appendChild(srcLine(['S26', 'S25', 'S21', 'S22', 'S23', 'S24']));
+    sp.appendChild(readMore([['why-prune-oil-camellia', '油茶為什麼要修剪'], ['pruning-timing-tools-sanitation', '修剪時間、工具與病蟲枝處理']]));
     // 生育曆
     var cp = panels.cal;
     var cal = h('div', { class: 'cal', role: 'table', 'aria-label': '年度生育曆' });
@@ -450,10 +477,20 @@
       });
       diff.appendChild(b);
     });
+    var siteSeg = h('div', { class: 'seg diff site-seg', role: 'radiogroup', 'aria-label': '園地朝向' });
+    SITES.forEach(function (d) {
+      var b = h('button', { type: 'button', role: 'radio', 'data-site': d.id, 'aria-checked': String((pick.site || 'flat') === d.id), text: d.label });
+      b.addEventListener('click', function () {
+        pick.site = d.id; o.onPick(pick);
+        Array.prototype.forEach.call(siteSeg.children, function (c) { c.setAttribute('aria-checked', String(c === b)); });
+      });
+      siteSeg.appendChild(b);
+    });
     var panel = h('div', { class: 'panel' }, [
       h('button', { type: 'button', id: 'btn-tutorial', class: 'tut-btn' + (o.tutorialDone ? ' done' : ''), onclick: o.tutorial }, [handSVG(), h('span', { text: o.tutorialDone ? '再練習一個冬天' : '第一次玩？先練習一個冬天' })]),
       h('div', { class: 'panel-label', text: '選一棵樹' }), cards,
-      h('div', { class: 'panel-label', text: '難度' }), diff,
+      h('div', { class: 'opt-row' }, [h('div', { class: 'panel-label', text: '園地朝向' }), siteSeg]),
+      h('div', { class: 'opt-row' }, [h('div', { class: 'panel-label', text: '難度' }), diff]),
       h('button', { type: 'button', id: 'btn-go', class: 'go', text: '下田', onclick: o.start }),
       o.tutorialDone ? null : h('div', { class: 'go-note', id: 'go-note', text: '建議先練習' }),
       o.hasSave ? h('button', { type: 'button', id: 'btn-resume', class: 'linkish', text: '繼續上次的樹', onclick: o.resume }) : null,
@@ -534,6 +571,51 @@
     return { branches: ids.length + (thin ? 0 : 1), leaf: leaf, buds: Math.round(buds), fruits: Math.round(fruits), loss: tree.winterLeaf0 > 0 ? leaf / tree.winterLeaf0 : 0 };
   }
 
+  // ---------- 向陽與受光 ----------
+  var SITES = [{ id: 'flat', label: '平地' }, { id: 'sunny', label: '向陽坡' }, { id: 'shade', label: '背陽坡' }];
+  var SIDE_NAME = { s: '向陽側', n: '背陽側', 'in': '內膛' }, SIDES = ['s', 'n', 'in'];
+  function siteLabel(id) { return (SITES.filter(function (x) { return x.id === id; })[0] || SITES[0]).label; }
+  function pc(v) { return Math.round(v * 100); }
+  function lightWord(v) { return v < OC.P.shade.weakLight.value ? '太暗' : (v < OC.P.flowerBud.lightMin.value ? '偏暗' : (v < 0.7 ? '中等' : '明亮')); }
+  function lightNote(v) { return v < OC.P.shade.weakLight.value ? '太暗，連續幾年會枯' : (v < OC.P.flowerBud.lightMin.value ? '偏暗，長不出花芽' : (v < 0.7 ? '中等，能長花芽' : '明亮，花芽較多')); }
+  // 太陽（南邊）現在在畫面的哪個方向
+  function sunWhere(yaw) {
+    var n = ((yaw % 360) + 360) % 360;
+    return ['左邊', '左前方', '你背後', '右前方', '右邊', '右後方', '樹後面', '左後方'][Math.round(n / 45) % 8];
+  }
+  function renderLightCard(el, tree, start, yaw) {
+    clear(el);
+    var now = OC.metrics.sideLight(tree), was = start ? OC.metrics.sideLight(start) : now;
+    el.appendChild(h('div', { class: 'lc-top' }, [h('b', { text: tree.log.length ? '剪後受光 ▲變亮' : '各部位受光' }), h('span', { text: (tree.log.length ? '' : siteLabel(tree.site) + '・') + '太陽在' + sunWhere(yaw) })]));
+    el.appendChild(h('div', { class: 'lc-cells' }, SIDES.map(function (k) {
+      var v = now[k], d = v == null || was[k] == null ? 0 : pc(v) - pc(was[k]);
+      return h('div', { class: 'lc-cell', 'data-side': k }, [
+        h('span', { class: 'lc-name', text: SIDE_NAME[k] }),
+        h('b', { class: 'lc-val num', text: v == null ? '—' : pc(v) + '%' }),
+        h('span', { class: 'lc-word', text: v == null ? '沒有葉' : lightWord(v) + (d ? ' ' + (d > 0 ? '▲' : '▼') + Math.abs(d) : '') })
+      ]);
+    })));
+    el.appendChild(h('div', { class: 'lc-legend', role: 'img', 'aria-label': '顏色說明：深藍是暗，黃色是亮；45% 以上才長花芽' }, [
+      h('span', { text: '暗' }), h('i', { class: 'lc-bar' }, [h('i', { class: 'lc-tick', style: 'left:' + pc(OC.P.flowerBud.lightMin.value) + '%' })]), h('span', { text: '亮' }),
+      h('span', { class: 'lc-tip', text: '│ 過 ' + pc(OC.P.flowerBud.lightMin.value) + '% 才長花芽' })
+    ]));
+  }
+  var lightCache = { key: '', val: null };
+  function cutLight(tree, b, t) {
+    var key = [tree.scenarioId, tree.seed, tree.site, tree.year, tree.log.length, tree.branches.size, b.id, Math.round(t * 10)].join(':');
+    if (lightCache.key !== key) { var v = null; try { v = OC.metrics.lightAfterCut(tree, b.id, t); } catch (e) { v = null; } lightCache = { key: key, val: v }; }
+    return lightCache.val;
+  }
+  function lightInfo(tree, b, t, canCut) {
+    if (b.order < 1 || b.health === 'dead') return null;
+    var o = { text: SIDE_NAME[OC.metrics.sideOf(tree, b)] + '・受光 ' + pc(b.light) + '%：' + lightNote(b.light), after: '' };
+    if (canCut) {
+      var a = cutLight(tree, b, t), n = OC.metrics.sideLight(tree);
+      if (a && a['in'] != null && n['in'] != null && pc(a['in']) - pc(n['in']) >= 1) o.after = '剪掉後，內膛受光 ' + pc(n['in']) + '% → ' + pc(a['in']) + '%';
+    }
+    return o;
+  }
+
   var VERDICT_LABEL = { act: '✂ 該處理', keep: '✓ 可以留', frame: '◆ 骨架枝' };
   // 一行說明：「類型名 · 長 N cm · 方向」（選擇清單用）
   function branchLine(tree, b) { var j = judge(tree, b); return { typeKey: j.typeKey, typeName: j.typeName, text: j.typeName + ' · 長 ' + Math.round(b.length) + ' cm · ' + dirWord(b.elev) }; }
@@ -554,7 +636,7 @@
       id: b.id, verdict: j.verdict, verdictLabel: VERDICT_LABEL[j.verdict], typeKey: j.typeKey, typeName: j.typeName, advice: j.advice,
       adviceName: adv.name, adviceText: adv.text, adviceHint: needSwitch ? (R.cutAdvice[j.advice].hint || '') : '', recT: recT,
       meta: Math.max(1, tree.year - b.bornYear) + ' 年生 · 長 ' + Math.round(b.length) + ' cm · ' + dirWord(b.elev),
-      desc: desc, consider: consider, stats: st, curMode: curMode, curName: R.cutAdvice[curMode === 'thin' ? 'thin' : 'head'].name,
+      light: lightInfo(tree, b, t, canCut), desc: desc, consider: consider, stats: st, curMode: curMode, curName: R.cutAdvice[curMode === 'thin' ? 'thin' : 'head'].name,
       modeNote: (j.advice === 'keep' || recMode === curMode) ? '' : R.cutAdvice[curMode === 'thin' ? 'thin' : 'head'].name,
       over: curLoss + st.loss > lossLimit(tree), limit: lossLimit(tree), canCut: canCut, reason: reason, hasParent: b.parentId != null
     };
@@ -593,6 +675,7 @@
     if (!d.hasParent) parentBtn.disabled = true;
     var body = h('div', { class: 'ip-scroll' }, [
       h('div', { class: 'ip-meta', text: d.meta }),
+      d.light ? h('div', { class: 'ip-light', id: 'ip-light' }, [h('span', { text: '☀ ' + d.light.text }), d.light.after ? h('b', { text: d.light.after }) : null]) : null,
       h('p', { class: 'ip-desc', text: d.desc }),
       advice,
       more,
@@ -710,7 +793,8 @@
         h('div', { class: 'yc-sub', id: 'yc-sub', text: '剪枝 ' + pt.skill + '/' + pt.skillMax + '　樹況 ' + pt.cond + '/' + pt.condMax }),
         h('div', { class: 'yc-tags' }, pt.items.map(function (it) { return h('span', { class: 'ytag t' + (it.pts >= 4 ? 'hi' : (it.pts >= 2 ? 'mid' : 'lo')), text: itemText(it) }); })),
         yearHints(pt).length ? h('div', { class: 'yc-hints' }, yearHints(pt).map(function (t) { return h('p', { text: '△ ' + t }); })) : null,
-        h('p', { class: 'yc-harvest', text: '收成 ' + d.harvest + ' 顆茶果' })
+        h('p', { class: 'yc-harvest', text: '收成 ' + d.harvest + ' 顆茶果' }),
+        d.budSide ? h('div', { class: 'yc-sides', id: 'yc-sides' }, [h('b', { text: '夏天花芽' })].concat(SIDES.map(function (k) { return h('span', { text: SIDE_NAME[k] + ' ' + d.budSide[k] }); }))) : null
       ];
     } else {
       top = [h('div', { class: 'yc-line' }, [h('span', { text: '今年收成' }), big, h('span', { text: '顆茶果' })])];
@@ -859,6 +943,7 @@
   }
 
   OC.ui = {
+    renderLightCard: renderLightCard, siteLabel: siteLabel,
     init: init, h: h, $: $, clear: clear, svg: svg, flowerSVG: flowerSVG, soundIcon: soundIcon, handSVG: handSVG, DIFF: DIFF, SCN_LABEL: SCN_LABEL,
     renderHome: renderHome, updateStateBar: updateStateBar, describeBranch: describeBranch, renderInfo: renderInfo, renderPick: renderPick, closePick: closePick, branchLine: branchLine, densText: densText, judge: judge, cutStats: cutStats, lossLimit: lossLimit, actCandidates: actCandidates, pullbackT: pullbackT, leaveDialog: leaveDialog, buildBadges: buildBadges, firstSentence: firstSentence,
     yearCard: yearCard, ratingLine: ratingLine, cutNoteLine: cutNoteLine, closeCard: closeCard, finalCard: finalCard, reviewData: reviewData, renderReview: renderReview, renderMenu: renderMenu,

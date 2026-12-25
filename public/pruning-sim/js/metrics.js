@@ -51,6 +51,22 @@
         if (h > crownR) crownR = h;
       }
     });
+    // 向陽：太陽在南邊（世界座標 -x），光線從南方斜照。直射光沿著往南傾斜的路徑找遮蔭，散射光看正上方。
+    var sun = p.sun, tilt = Math.tan(sun.tilt.value * Math.PI / 180), share = sun.directShare.value, sideGain = sun.sideGain.value, site = siteFactor(tree), topZ = 0;
+    colArr.forEach(function (arr) { for (var q = 0; q < arr.length; q++) if (arr[q][0] > topZ) topZ = arr[q][0]; });
+    var maxShift = Math.ceil(topZ * tilt), R2 = (R / V) * (R / V);
+    function sunShade(r) {
+      var s = 0;
+      for (var dx = -n - maxShift; dx <= n; dx++) for (var dy = -n; dy <= n; dy++) {
+        var arr = colArr.get(vkey(r.ix + dx, r.iy + dy)); if (!arr) continue;
+        for (var j = 0; j < arr.length; j++) {
+          var up = arr[j][0] - r.iz; if (up < 0) continue;
+          var ox = dx + up * tilt; if (ox * ox + dy * dy > R2 + 1e-6) continue;
+          s += up === 0 ? arr[j][1] * 0.5 : arr[j][1];
+        }
+      }
+      return s;
+    }
     pts.forEach(function (r) {
       var S = 0;
       for (var i = 0; i < offs.length; i++) {
@@ -61,16 +77,46 @@
           else if (arr[j][0] === r.iz) S += arr[j][1] * 0.5;
         }
       }
+      S = (1 - share) * S + share * sunShade(r);
       if (r.b.leaf > 0 && r.b.health !== 'dead') S -= r.b.leaf * 0.5;
       if (S < 0) S = 0;
       var base = Math.exp(-k * S / norm);
       var rc = Math.sqrt(r.b.p1.x * r.b.p1.x + r.b.p1.y * r.b.p1.y);
-      r.b.light = clamp(base * (1 + edge * rc / crownR), 0, 1);
+      var toSouth = rc > 1 ? -r.b.p1.x / rc : 0; // 1＝正南、-1＝正北
+      r.b.light = clamp(base * (1 + edge * rc / crownR * (1 + sideGain * toSouth)) * site, 0, 1);
     });
     var occ = 0, dense = 0;
     vox.forEach(function (v) { occ++; if (v > C.denseLeaf) dense++; });
     tree.stats = { crownR: crownR, denseFrac: occ ? dense / occ : 0 };
     return tree;
+  }
+
+  // 園地向陽程度：平地 1、向陽坡略高、背陽坡較低（模擬假設）
+  function siteFactor(tree) { var s = P().sun; return tree.site === 'sunny' ? s.siteSunny.value : (tree.site === 'shade' ? s.siteShade.value : 1); }
+  var topKey = null, topVal = 0;
+  function topZ(tree) { // 同一棵樹、同樣枝數時沿用，避免每根枝都重算
+    var k = tree.branches, n = k.size;
+    if (topKey && topKey.k === k && topKey.n === n && topKey.y === tree.year && topKey.s === tree.season && topKey.l === tree.log.length) return topVal;
+    topVal = OC.tree.height(tree); topKey = { k: k, n: n, y: tree.year, s: tree.season, l: tree.log.length }; return topVal;
+  }
+  // 一根枝在樹冠的哪一側：'in' 內膛、's' 向陽側（南半邊）、'n' 背陽側（北半邊）
+  function sideOf(tree, b) {
+    var R = (tree.stats && tree.stats.crownR) || 1, r = Math.sqrt(b.p1.x * b.p1.x + b.p1.y * b.p1.y);
+    if (r < R * C.innerFrac && b.p1.z < topZ(tree) * 0.7) return 'in'; // 中央頂端照得到光，不算內膛
+    return b.p1.x <= 0 ? 's' : 'n';
+  }
+  // 三個部位的平均受光（0–1，沒有枝葉時為 null）
+  function sideLight(tree) {
+    var o = { s: [0, 0], n: [0, 0], 'in': [0, 0] };
+    leafy(tree).forEach(function (b) { var k = o[sideOf(tree, b)], w = Math.max(0.2, b.leaf); k[0] += b.light * w; k[1] += w; });
+    function v(k) { return o[k][1] ? o[k][0] / o[k][1] : null; }
+    return { s: v('s'), n: v('n'), 'in': v('in') };
+  }
+
+  // 剪下這一刀以後，三個部位的受光（在複本上試剪，不動原樹）
+  function lightAfterCut(tree, id, t) {
+    var c = OC.tree.clone(tree), r = OC.tree.cut(c, id, t); if (!r || r.ok === false) return null;
+    OC.tree.recompute(c); computeLight(c); return sideLight(c);
   }
 
   function leafy(tree) {
@@ -318,6 +364,7 @@
   }
 
   OC.metrics = {
+    siteFactor: siteFactor, sideOf: sideOf, sideLight: sideLight, lightAfterCut: lightAfterCut,
     setRules: setRules, computeLight: computeLight, evaluate: evaluate, score: score, predict: predict, predictView: predictView, densityValue: densityValue, densityLabel: densityLabel, finalReview: finalReview,
     yearTexts: yearTexts, leafLossTier: leafLossTier, heightTier: heightTier, easeAt: easeAt, interp: interp, fill: fill, meanLight: meanLight, innerLight: innerLight, C: C
   };
