@@ -10,6 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 4 C20 11, 25 16, 25 21 C25 26, 21 29, 16 29 C11 29, 7 26, 7 21 C7 16, 12 11, 16 4 Z' fill='%234F6B3A'/%3E%3C/svg%3E" />
 <meta name="description" content="油茶整枝修剪與五年生長模擬：冬天替油茶剪枝，推進一年，觀察春梢、樹冠、開花與採收的變化。數值為教育用相對指數。">
 <meta property="og:title" content="油茶五年計畫｜好油品味">
 <meta property="og:description" content="冬天修剪，看油茶怎麼回應。四種情境、五個冬天的油茶修剪模擬。">
@@ -38,7 +39,7 @@
         <span class="sb-txt num" id="sb-loss-txt">0%</span>
       </button>
       <div class="sb-cell" id="sb-buds">
-        <i class="sb-dot"></i><span class="sb-short">明年花芽</span><span class="sb-lab">明年花芽</span>
+        <i class="sb-dot"></i><span class="sb-short">夏天花芽</span><span class="sb-lab">夏天花芽</span>
         <span class="sb-txt num" id="sb-buds-txt">—</span>
       </div>
     </div>
@@ -100,7 +101,7 @@
     <button type="button" id="btn-bigtext" class="hud-btn bigtext-btn" aria-pressed="false"><span id="bigtext-txt">大字</span></button>
     <button type="button" id="btn-exit" class="hud-btn exit-btn" aria-label="離開"><span aria-hidden="true">✕</span> <span id="exit-txt">離開</span></button>
     <button type="button" id="btn-sound" class="hud-btn sound-btn"></button>
-    <button type="button" id="btn-menu" class="hud-btn menu-btn"><span aria-hidden="true">☰</span> <span>選單</span></button>
+    <button type="button" id="btn-menu" class="hud-btn menu-btn" aria-haspopup="dialog" aria-expanded="false"><span aria-hidden="true">☰</span> <span>選單</span></button>
   </div>
 
   <div id="card-root" hidden></div>

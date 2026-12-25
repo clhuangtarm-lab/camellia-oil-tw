@@ -769,7 +769,7 @@
       var yE = pj({ x: 0, y: 0, z: z[0] }).y, yT = pj({ x: 0, y: 0, z: z[1] }).y, yD = pj({ x: 0, y: 0, z: z[2] }).y, yG = pj({ x: 0, y: 0, z: 0 }).y;
       heightY = { y200: yE, y250: yT, y300: yD, y320: pj({ x: 0, y: 0, z: 320 }).y, ground: yG };
       ctx.fillStyle = 'rgba(233,184,58,0.16)'; ctx.fillRect(0, yT, W, yE - yT);
-      var labels = ['200 公分 好採收', '250 公分 建議上緣', '300 公分 建議矮化'], cols = ['#3F6A22', '#8A6210', '#9A3F1E'], ys = [yE, yT, yD];
+      var labels = ['200 公分 建議株高', '250 公分 老樹先降到這', '300 公分 考慮矮化'], cols = ['#3F6A22', '#8A6210', '#9A3F1E'], ys = [yE, yT, yD];
       ctx.setLineDash([8, 5]); ctx.lineWidth = 2;
       var above = [];
       var capH = fpx(28);
@@ -778,8 +778,9 @@
         ctx.setLineDash([8, 5]); ctx.strokeStyle = cols[i]; ctx.beginPath(); ctx.moveTo(0, ys[i]); ctx.lineTo(W, ys[i]); ctx.stroke(); ctx.setLineDash([]);
         ctx.font = '700 ' + fpx(15) + 'px ' + (col['font-body'] || 'sans-serif');
         var tw = ctx.measureText(labels[i]).width + 20;
-        capsule(W - tw - 8, ys[i] - capH / 2, tw, capH, '#FBF7EA', cols[i]);
-        ctx.fillStyle = '#2A2A22'; ctx.textBaseline = 'middle'; ctx.fillText(labels[i], W - tw + 2, ys[i] + 1); ctx.textBaseline = 'alphabetic';
+        var lxh = W < 900 ? 8 : W - tw - 8; // 手機右側有縮放鈕，標籤改放左邊
+        capsule(lxh, ys[i] - capH / 2, tw, capH, '#FBF7EA', cols[i]);
+        ctx.fillStyle = '#2A2A22'; ctx.textBaseline = 'middle'; ctx.fillText(labels[i], lxh + 10, ys[i] + 1); ctx.textBaseline = 'alphabetic';
       }
       if (above.length) {
         var at = '↑ ' + above.join('、') + ' 公分在更上方';
@@ -787,8 +788,9 @@
         var aw = ctx.measureText(at).width + 20;
         var aY = 120; // 避開已畫的線標籤
         for (var k = 0; k < 3; k++) { if (ys[k] >= 112 && aY < ys[k] + capH / 2 + 2 && aY + capH > ys[k] - capH / 2) aY = ys[k] + capH / 2 + 6; }
-        capsule(W - aw - 8, aY, aw, capH, '#FBF7EA', '#8A6210');
-        ctx.fillStyle = '#2A2A22'; ctx.textBaseline = 'middle'; ctx.fillText(at, W - aw + 2, aY + capH / 2 + 1); ctx.textBaseline = 'alphabetic';
+        var axh = W < 900 ? 8 : W - aw - 8; if (W < 900) aY = Math.max(aY, 178);
+        capsule(axh, aY, aw, capH, '#FBF7EA', '#8A6210');
+        ctx.fillStyle = '#2A2A22'; ctx.textBaseline = 'middle'; ctx.fillText(at, axh + 10, aY + capH / 2 + 1); ctx.textBaseline = 'alphabetic';
       }
       // 樹高：樹頂標籤與到地面的細虛線尺
       var top = null; tree.branches.forEach(function (b) { if (b.health !== 'dead' && (!top || b.p1.z > top.p1.z)) top = b; });

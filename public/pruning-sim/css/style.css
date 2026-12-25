@@ -731,3 +731,35 @@ p{margin:0 0 10px}
 .rv-try{background:#FFF4CF;border-radius:10px;padding:8px 12px}
 
 .ip-scroll{border-bottom:1px solid var(--line);padding-bottom:2px}
+
+/* ===== v0.7 操作與資訊修正 ===== */
+/* 開場面板：內容放不下時捲動，不壓扁難度按鈕 */
+.panel{overflow-y:auto;overscroll-behavior:contain}
+.panel>*{flex:none}
+.foot-line{background:rgba(255,253,246,.86);border-radius:14px;padding:4px 14px;color:#3A2A10;text-shadow:none}
+/* 播放時不需要方向文字，避免和「新果」計數重疊 */
+.pb-on .dir-pill{display:none}
+/* 手冊：來源、延伸閱讀、生育曆 */
+.src-in{display:block;font-size:calc(var(--fs-base) * 0.9375);color:var(--muted)}
+.g-src{font-size:calc(var(--fs-base) * 0.9375);line-height:1.7;margin:12px 0}
+.g-src a{display:block;width:fit-content;padding:5px 0}
+.toast{width:max-content;max-width:calc(100vw - 32px);text-align:center}
+.g-more{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
+.g-more .btn{text-decoration:none;display:inline-flex;align-items:center;min-height:48px;white-space:normal;text-align:left}
+.cal-now{background:#FFF4CF;border:1px solid #E9B83A;border-radius:12px;padding:8px 14px;color:#3A2A10}
+.cal-m.now{background:#E9B83A;color:#3A2A10;border-radius:6px;font-weight:700}
+@media (max-width:759px){
+  .panel{max-height:min(66%,calc(100% - 190px));padding-top:10px;padding-bottom:calc(44px + env(safe-area-inset-bottom));gap:7px}
+  .foot-line{border-radius:0;bottom:0;padding:6px 10px calc(6px + env(safe-area-inset-bottom));background:#FFFDF6}
+  .cal{padding:8px 6px;overflow-x:visible}
+  .cal-row{grid-template-columns:4.6em repeat(12,minmax(0,1fr));gap:1px;min-width:0;margin-bottom:5px}
+  .cal-label{line-height:1.2}
+  .cal-m{letter-spacing:-.06em}
+  .tier{grid-template-columns:1fr auto;gap:2px 10px}
+  .tier .muted{grid-column:1/-1}
+}
+@media (max-width:899px){
+  .counters{left:var(--side);right:auto;align-items:flex-start}
+  /* 選了枝以後，畫面下方只留「下一根」，把空間讓給樹 */
+  .has-panel #btn-hints{display:none}
+}

@@ -53,7 +53,7 @@
     resetWinterState(); S.phase = S.finished ? 'final' : 'winter';
   }
   function resetWinterState() {
-    S.selected = null; S.msg = ''; S.sv = null; S.pb = null; S.hideIds = null; S.trunc = null; S.veil = 0; debrisStack = []; S.visited = new Set(); S.pred = null; S.paused = false;
+    hideCutBar(); S.selected = null; S.msg = ''; S.sv = null; S.pb = null; S.hideIds = null; S.trunc = null; S.veil = 0; debrisStack = []; S.visited = new Set(); S.pred = null; S.paused = false;
     if (renderer) { renderer.clearFx(); renderer.invalidate(); }
     if (S.tree) { renderer && renderer.fitTo(S.tree, false); computeGlow(); refreshPred(); }
     S.basketN = S.tree && S.tree.history.length ? Math.min(40, renderer ? S.basketN : 0) : 0;
@@ -153,7 +153,12 @@
     if (W >= 900) {
       var left = r.left - 110;
       if (pt.x > left - 30 && pt.y > r.top - 30) { to.px = clamp(S.cam.px - (pt.x - (left - 70)), -0.5 * W, 0.5 * W); }
-    } else if (pt.y > r.top - 50) { to.py = clamp(S.cam.py - (pt.y - (r.top - 80)), -0.5 * H, 0.5 * H); }
+    } else {
+      var bl = visRect('hud-bl'), sb = visRect('statebar') || visRect('hud-tl'), lo = (bl ? Math.min(bl.top, r.top) : r.top) - 34, hi = (sb ? sb.bottom : 100) + 34, br = visRect('hud-br');
+      if (lo < hi) lo = hi;
+      if (pt.y > lo || pt.y < hi) to.py = clamp(S.cam.py - (pt.y - (lo * 0.6 + hi * 0.4)), -0.7 * H, 0.7 * H);
+      if (br && pt.x > br.left - 24) to.px = clamp(S.cam.px - (pt.x - (br.left - 60)), -0.5 * W, 0.5 * W);
+    }
     if (to.px != null || to.py != null) camTo(to, 0.3);
   }
   function resetPanIfIdle() { if (S.cam.zoom <= 1.02 && !S.showHeight && (S.cam.px || S.cam.py)) camTo({ px: 0, py: 0 }, 0.3); }
@@ -315,7 +320,7 @@
         var b = S.tree.branches.get(S.selected.id), j = UI.judge(S.tree, b);
         S.selected.t = j.advice === 'pullback' ? UI.pullbackT(S.tree, b) : 0.05; updateAll();
       },
-      moreToggled: function (open) { S.ipOpen = open; }
+      moreToggled: function (open) { S.ipOpen = open; var pn = $('info-panel'); if (!pn.hidden) { $('app').style.setProperty('--drawer-h', pn.offsetHeight + 'px'); ensureVisible(); } }
     };
   }
   // 預設剪點：疏剪建議→基部、回縮建議→下方分叉處，其他照點的位置
@@ -380,7 +385,7 @@
     var c = UI.actCandidates(S.tree), pick = null, i;
     for (i = 0; i < c.length; i++) if (!S.visited.has(c[i])) { pick = c[i]; break; }
     if (pick == null) {
-      if (!c.length) { toast('現在沒有明顯該處理的枝'); return; }
+      if (!c.length) { toast('該處理的枝都處理完了，可以過一年'); return; }
       S.visited = new Set(); toast('該處理的枝都看過了'); return;
     }
     S.visited.add(pick);
@@ -407,8 +412,9 @@
 
   // ---------- 畫面更新 ----------
   function coachFor() {
-    var lines = (rules.coachLines && rules.coachLines.lines) || [], ll = leafLoss(), lab = S.pred ? S.pred.label : '', sc = S.scenarioId, id = 'default';
-    if (ll > 0.25) id = 'tooMuch';
+    var lines = (rules.coachLines && rules.coachLines.lines) || [], ll = leafLoss(), lim = UI.lossLimit(S.tree), lab = S.pred ? S.pred.label : '', sc = S.scenarioId, id = 'default';
+    if (ll > lim) id = 'tooMuch';
+    else if (ll > 0.25) id = sc === 'young' ? 'youngMany' : 'oldMany';
     else if (S.tree.log.length && lab === '剛好') id = 'goodDensity';
     else if (sc === 'old') id = 'old';
     else if (sc === 'young') id = 'young';
@@ -990,10 +996,10 @@
       home: function () { closeMenu(); requestLeave(); },
       tutorial: function () { closeMenu(); if (S.pb) { abortPlayback(); save(); } startTutorial(); }
     });
-    $('menu').hidden = false;
-    var f = $('menu').querySelector('.icon-btn'); if (f) f.focus();
+    $('menu').hidden = false; $('btn-menu').setAttribute('aria-expanded', 'true');
+    var f = $('menu').querySelector('.menu-x'); if (f) f.focus();
   }
-  function closeMenu() { var m = $('menu'); if (!m) return; m.hidden = true; UI.clear(m); }
+  function closeMenu() { var m = $('menu'); if (!m) return; if (!m.hidden && m.contains(document.activeElement)) $('btn-menu').focus(); $('btn-menu').setAttribute('aria-expanded', 'false'); m.hidden = true; UI.clear(m); }
 
   function bindUI() {
     $('btn-undo').addEventListener('click', doUndo);
@@ -1043,7 +1049,7 @@
   var safeCache = null;
   function layoutSafe() {
     var W = window.innerWidth, H = window.innerHeight, safe = { l: 0, r: 0, t: 0, b: 0 };
-    if (S.screen === 'home') { safeCache = null; if (W >= 760) safe.r = Math.min(W * 0.42, 470); else safe.b = Math.min(H * 0.56, 480); return safe; }
+    if (S.screen === 'home') { safeCache = null; if (W >= 760) safe.r = Math.min(W * 0.42, 470); else { var hp = document.querySelector('#screen-home .panel'); safe.t = 136; safe.b = Math.min(H - 250, hp && hp.offsetHeight ? hp.offsetHeight - 14 : H * 0.6); } return safe; }
     // 說明面板（手機抽屜）開著時底部列會隱藏，沿用先前量到的安全區，避免樹被重新縮放
     if ($('app').classList.contains('has-panel') && safeCache && safeCache.w === W + 'x' + H) return safeCache.v;
     var hi = hudInset();
@@ -1086,7 +1092,7 @@
     if (name === 'field' && !S.tree) { var o = loadSave(); if (o) { restore(o); } else { location.replace('#home'); return; } }
     if (name === 'review' && !(S.tree && S.finished)) { location.replace(S.tree ? '#field' : '#home'); return; }
     if (S.screen !== name && (name === 'guide' || name === 'notes')) prevHash = S.screen === 'home' ? '#home' : '#' + S.screen;
-    S.screen = name; closeMenu(); if (name !== 'field') closeLeave();
+    S.screen = name; closeMenu(); var ts = document.getElementById('toast'); if (ts) ts.hidden = true; if (name !== 'field') closeLeave();
     ['home', 'field', 'review', 'guide', 'notes'].forEach(function (n) { var el = $('screen-' + n); if (n !== 'field') el.hidden = n !== name; });
     if (name === 'home') {
       if (S.phase !== 'home') { S.phase = 'home'; }

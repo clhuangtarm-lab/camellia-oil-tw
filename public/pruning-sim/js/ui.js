@@ -47,10 +47,30 @@
   function isCandidate(b) { if (b.order < 2) return false; for (var i = 0; i < b.flags.length; i++) if (CAND.indexOf(b.flags[i]) >= 0) return true; return false; }
   var HINT_MAX = 15;
   // 待評估枝：同一條枝序只標最靠基部的一根（先大枝再中小枝，R14），依類型優先序與葉量排序，最多 HINT_MAX 根
+  // 幼樹：從主枝候選裡找出方位最接近「各隔 120 度」的 3 根（愈長、愈健康愈優先），這 3 根建議留下
+  function keepScaffolds(tree) {
+    var sc = [], best = null, bs = -1e9, i, j, k;
+    tree.branches.forEach(function (b) { if (b.order === 1 && b.health !== 'dead' && b.elev < 80) sc.push(b); });
+    if (tree.scenarioId !== 'young' || sc.length <= 3) return sc.map(function (b) { return b.id; });
+    function az(b) { return ((Math.atan2(b.p1.y - b.p0.y, b.p1.x - b.p0.x) * 180 / Math.PI) + 360) % 360; }
+    for (i = 0; i < sc.length; i++) for (j = i + 1; j < sc.length; j++) for (k = j + 1; k < sc.length; k++) {
+      var t = [sc[i], sc[j], sc[k]], a = t.map(az).sort(function (x, y) { return x - y; });
+      var g = [a[1] - a[0], a[2] - a[1], 360 - a[2] + a[0]], dev = 0, len = 0;
+      g.forEach(function (x) { dev += Math.abs(x - 120); }); t.forEach(function (b) { len += b.length; });
+      var s = -dev + len * 0.15; if (s > bs) { bs = s; best = t; }
+    }
+    return best.map(function (b) { return b.id; });
+  }
   function hintCandidates(tree) {
-    var list = [];
+    var list = [], keep = keepScaffolds(tree), extra = [];
+    // 主枝層級：枯掉的主枝，以及幼樹多出來的主枝（與計分的判定一致），也要能用「下一根」找到
     tree.branches.forEach(function (b) {
+      if (b.order === 1 && OC.score.verdict(tree, b).verdict === 'act' && (b.health === 'dead' || keep.indexOf(b.id) < 0)) extra.push(b.id);
+    });
+    tree.branches.forEach(function (b) {
+      if (extra.indexOf(b.id) >= 0) { list.push({ id: b.id, rank: -1, size: OC.tree.subtreeLeaf(tree, b.id) + b.diameter }); return; }
       if (!isCandidate(b)) return;
+      if (extra.length) { var up = tree.branches.get(b.parentId); while (up) { if (extra.indexOf(up.id) >= 0) return; up = tree.branches.get(up.parentId); } }
       var a = tree.branches.get(b.parentId);
       while (a) { if (isCandidate(a)) return; a = tree.branches.get(a.parentId); }
       var rank = PRIORITY.length;
@@ -226,6 +246,22 @@
     }[kind];
     return svg('0 0 64 64', o, 'play-ico', 56);
   }
+  // 資料來源：手冊裡用名稱與連結呈現，不顯示內部代號
+  function srcById(id) { return R.sources.filter(function (x) { return x.id === id; })[0] || null; }
+  var SRC_SHORT = { S03: '農業知識入口網', S04: '良好農業規範', S06: '花蓮區農業改良場', S20: '茶業改良場' };
+  function srcName(id) { return SRC_SHORT[id] || (srcById(id) || {}).publisher || ''; }
+  function srcLine(ids) {
+    var kids = [h('b', { text: '資料來源' })];
+    ids.map(srcById).filter(Boolean).forEach(function (s) {
+      kids.push(h('a', { href: s.url, target: '_blank', rel: 'noopener', text: s.title }));
+    });
+    return h('div', { class: 'g-src' }, kids);
+  }
+  function readMore(list) {
+    return h('div', { class: 'g-more' }, [h('b', { text: '延伸閱讀' })].concat(list.map(function (x) {
+      return h('a', { class: 'btn', href: '../articles/' + x[0] + '.html', text: x[1] });
+    })));
+  }
   function renderGuide(el) {
     clear(el);
     el.appendChild(h('p', { class: 'muted g-lead', text: '以下是教學用的整理，不是唯一正確答案。實際管理仍須考量地形、樹勢、品系與經營目的。' }));
@@ -274,8 +310,8 @@
     play.appendChild(h('ul', { class: 'plain g-tips' }, [
       h('li', {}, [h('b', { text: '› 下一根' }), '：自動轉到下一根該處理的枝，並打開說明。']),
       h('li', {}, [h('b', { text: '該處理的枝' }), '：讓該處理的枝發黃光，數字是還剩幾根。']),
-      h('li', {}, [h('b', { text: '樹況條' }), '：看夏天長密了嗎、剪掉多少葉子、明年約有多少花芽。']),
-      h('li', {}, [h('b', { text: '量高度' }), '：只有冬天能量，會把 200、250、300 公分的線畫出來。'])
+      h('li', {}, [h('b', { text: '樹況條' }), '：看夏天長密了嗎、剪掉多少葉子、夏天大約會長出多少花芽。']),
+      h('li', {}, [h('b', { text: '量高度' }), '：只有冬天能量，會畫出 200、250、300 公分的線。'])
     ]));
     // 枝條辨識
     var ty = panels.types;
@@ -299,41 +335,53 @@
       forms.appendChild(h('div', { class: 'card form' }, [h('h4', { text: f[1] }), trio, h('p', { class: 'muted', text: ruleText(f[2]) })]));
     });
     fm.appendChild(forms);
+    fm.appendChild(srcLine(['S03', 'S04']));
+    fm.appendChild(readMore([['young-tree-pruning-training', '幼木修剪：從定幹到主枝培養']]));
     function drawForms(root) { Array.prototype.forEach.call(root.querySelectorAll('canvas.form-cv'), function (c) { OC.render.drawForm3d(c, c.getAttribute('data-type'), +c.getAttribute('data-yaw')); }); }
     // 生育曆
     var cp = panels.cal;
     var cal = h('div', { class: 'cal', role: 'table', 'aria-label': '年度生育曆' });
     var hd = h('div', { class: 'cal-row cal-head', role: 'row' }, [h('span', { class: 'cal-label', role: 'columnheader', text: '月份' })]);
-    for (var m = 1; m <= 12; m++) hd.appendChild(h('span', { class: 'cal-m', role: 'columnheader', text: String(m) }));
+    for (var m = 1; m <= 12; m++) hd.appendChild(h('span', { class: 'cal-m' + (m === new Date().getMonth() + 1 ? ' now' : ''), role: 'columnheader', text: String(m) }));
     cal.appendChild(hd);
     R.calendar.rows.forEach(function (row) {
       var r = h('div', { class: 'cal-row', role: 'row' }, [h('span', { class: 'cal-label', role: 'rowheader', text: row.label })]);
       for (var mm = 1; mm <= 12; mm++) r.appendChild(h('span', { class: 'cal-c' + (row.months.indexOf(mm) >= 0 ? ' on k-' + row.key : ''), role: 'cell', 'aria-label': row.months.indexOf(mm) >= 0 ? row.label + ' ' + mm + ' 月' : null }));
       cal.appendChild(r);
     });
+    var nowM = new Date().getMonth() + 1, nowT = R.calendar.rows.filter(function (row) { return row.months.indexOf(nowM) >= 0; }).map(function (row) { return row.label; });
+    cp.appendChild(h('p', { class: 'cal-now', id: 'cal-now' }, [h('b', { text: '現在 ' + nowM + ' 月　' }), nowT.length ? nowT.join('、') : '沒有列出的重點']));
     cp.appendChild(cal);
-    cp.appendChild(h('p', { class: 'tiny', text: R.calendar.note }));
+    cp.appendChild(h('p', { class: 'muted', text: R.calendar.note }));
+    cp.appendChild(srcLine(R.calendar.source));
+    cp.appendChild(readMore([['pruning-timing-tools-sanitation', '修剪時間、工具與病蟲枝處理']]));
     // 老樹改造
     var op = panels.old;
     op.appendChild(h('p', { class: 'muted', text: '老樹太高、內膛空，不要一次剪到位。照這個順序，分幾年慢慢來：' }));
     op.appendChild(h('ol', { class: 'steps' }, ['先內再外', '先下再上', '先大枝再中小枝'].map(function (x) { return h('li', { text: x }); })));
-    op.appendChild(h('p', { class: 'muted', text: ruleText('R14') + ' ' + ruleText('R13') }));
+    op.appendChild(h('h3', { text: '要降到多高' }));
+    op.appendChild(h('p', { text: ruleText('R13') }));
+    op.appendChild(h('h3', { text: '剪完以後' }));
+    op.appendChild(h('p', { text: '粗枝的切口附近常會冒出很多芽。春天回來選留位置好的，其餘除掉，不然樹冠很快又變密。' }));
+    op.appendChild(srcLine(['S06', 'S04']));
+    op.appendChild(readMore([['mature-tree-height-control', '成年樹矮化：不要一次剪太重'], ['why-prune-oil-camellia', '油茶為什麼要修剪']]));
     // 技術參考值
     var rp = panels.ref;
-    var rows = R.techRefs.map(function (t) { return h('tr', {}, [h('th', { scope: 'row', text: t.item }), h('td', { text: t.value })]); });
+    var rows = R.techRefs.map(function (t) { return h('tr', {}, [h('th', { scope: 'row', text: t.item }), h('td', {}, [t.value, h('span', { class: 'src-in', text: srcName(t.source) })])]); });
     rp.appendChild(h('div', { class: 'table-wrap' }, [h('table', { class: 'tbl' }, [h('caption', { text: '技術參考值' }), h('tbody', {}, rows)])]));
-    rp.appendChild(h('p', { class: 'tiny', text: R.techRefsNote }));
+    rp.appendChild(h('p', { class: 'muted', text: R.techRefsNote }));
+    rp.appendChild(srcLine(['S04', 'S03', 'S06', 'S20']));
     rp.appendChild(h('h3', { text: '活葉面積損失的分級' }));
     rp.appendChild(h('div', { class: 'tier-list' }, R.leafLossTiers.tiers.map(function (t) {
-      return h('div', { class: 'tier', 'data-tier': t.key }, [h('b', { text: t.label }), h('span', { class: 'num', text: Math.round(t.min * 1000) / 10 + '%' + (t.max > 1 ? ' 以上' : ' – ' + Math.round(t.max * 1000) / 10 + '%') }), h('span', { class: 'muted', text: t.message.replace('{pct}', 'N') })]);
+      return h('div', { class: 'tier', 'data-tier': t.key }, [h('b', { text: t.label }), h('span', { class: 'num', text: Math.round(t.min * 1000) / 10 + '%' + (t.max > 1 ? ' 以上' : ' – ' + Math.round(t.max * 1000) / 10 + '%') }), h('span', { class: 'muted', text: t.message.replace(/^已剪除 \{pct\}% 活葉面積[，。]/, '') })]);
     })));
-    rp.appendChild(h('p', { class: 'tiny', text: R.leafLossTiers.note }));
+    rp.appendChild(h('p', { class: 'muted', text: R.leafLossTiers.note }));
     rp.appendChild(h('h3', { text: '樹高與採收' }));
     rp.appendChild(h('div', { class: 'tier-list' }, R.heightTiers.tiers.map(function (t, i) {
       var from = i ? R.heightTiers.tiers[i - 1].max : 0;
       return h('div', { class: 'tier' }, [h('b', { text: t.label }), h('span', { class: 'num', text: t.max > 9000 ? from + ' 公分以上' : (from ? from + '–' + t.max : '0–' + t.max) + ' 公分' })]);
     })));
-    rp.appendChild(h('p', { class: 'tiny', text: R.heightTiers.note }));
+    rp.appendChild(h('p', { class: 'muted', text: R.heightTiers.note }));
     GUIDE_TABS.forEach(function (t) { el.appendChild(panels[t[0]]); });
     show(guideTab);
   }
@@ -470,6 +518,11 @@
   // 還沒剪的「該處理」候選（依 hintCandidates 的順序，並排除判定為可以留的）
   function actCandidates(tree) { return hintCandidates(tree).filter(function (id) { var b = tree.branches.get(id); return b && isActCandidate(tree, b); }); }
 
+  // 這個情境一個冬天剪多少葉算「太多」：與計分（scoring.json 的修剪量）同一條線
+  function lossLimit(tree) {
+    var sc = OC.scenarios.find(tree.scenarioId), mode = (sc && sc.pruneMode) || 'routine';
+    return mode === 'training' ? 0.55 : (mode === 'renewal' ? 0.35 : 0.25);
+  }
   function cutStats(tree, id, t) {
     var b = tree.branches.get(id); if (!b) return { branches: 0, leaf: 0, buds: 0, fruits: 0, loss: 0 };
     var thin = t <= OC.P.cut.thinMaxT.value, ids = [], TR = OC.tree, rs = {}, leaf = 0, buds = 0, fruits = 0;
@@ -487,7 +540,7 @@
   function describeBranch(tree, b, sel, curLoss) {
     var j = judge(tree, b), thinMax = OC.P.cut.thinMaxT.value, t = sel ? sel.t : 0.05, curMode = t <= thinMax ? 'thin' : 'head';
     var adv = R.cutAdvice[j.advice === 'keep' && j.keepRenew ? 'keepRenew' : j.advice];
-    if (j.extraScaffold) adv = { name: adv.name, text: '主枝只留 3 根，方位錯開約 120 度', hint: adv.hint };
+    if (j.extraScaffold) adv = { name: adv.name, text: b.elev >= 80 ? '中央這根直立向上，剪掉中間才透光' : keepScaffolds(tree).indexOf(b.id) >= 0 ? '這根的方位不錯，可以留；先剪其他的' : '這一關練習三主枝：留 3 根，方位錯開約 120 度', hint: adv.hint };
     var kind = R.branchKinds[j.typeKey];
     var desc = j.bt && j.typeKey === j.flagKey ? j.bt.desc : (kind ? kind.desc : '');
     var consider = j.bt && j.typeKey === j.flagKey ? j.bt.consider : (kind ? kind.consider : '');
@@ -503,7 +556,7 @@
       meta: Math.max(1, tree.year - b.bornYear) + ' 年生 · 長 ' + Math.round(b.length) + ' cm · ' + dirWord(b.elev),
       desc: desc, consider: consider, stats: st, curMode: curMode, curName: R.cutAdvice[curMode === 'thin' ? 'thin' : 'head'].name,
       modeNote: (j.advice === 'keep' || recMode === curMode) ? '' : R.cutAdvice[curMode === 'thin' ? 'thin' : 'head'].name,
-      over: curLoss + st.loss > 0.25, canCut: canCut, reason: reason, hasParent: b.parentId != null
+      over: curLoss + st.loss > lossLimit(tree), limit: lossLimit(tree), canCut: canCut, reason: reason, hasParent: b.parentId != null
     };
   }
   function renderInfo(el, d, hd, open) {
@@ -523,13 +576,13 @@
     if (d.adviceHint) advice.appendChild(h('button', { type: 'button', class: 'ip-hint', id: 'ip-hint', text: d.adviceHint, onclick: hd.hint }));
     var more = h('details', { class: 'ip-more', id: 'ip-more' }, [
       h('summary', { text: '剪了會怎樣 · 留下會怎樣' }),
-      h('p', {}, [h('b', { text: '剪了　' }), '剪掉的葉增加約 ' + Math.max(0, Math.round(d.stats.loss * 1000) / 10) + '%，帶走花芽 ' + d.stats.buds + ' 個、果 ' + d.stats.fruits + ' 顆。']),
-      d.over ? h('p', { class: 'ip-warn', text: '這一剪會讓本冬剪掉的葉超過 25%。' }) : null,
+      h('p', {}, [h('b', { text: '剪了　' }), '剪掉的葉增加約 ' + Math.max(0, Math.round(d.stats.loss * 1000) / 10) + '%，帶走花芽 ' + d.stats.buds + ' 個、小果 ' + d.stats.fruits + ' 顆' + (d.stats.fruits > 0 ? '（今年秋天會少收這些）。' : '。')]),
+      d.over ? h('p', { class: 'ip-warn', text: '這一剪會讓這個冬天剪掉的葉超過 ' + Math.round(d.limit * 100) + '%。' }) : null,
       h('p', {}, [h('b', { text: '留下　' }), d.consider])
     ]);
     if (open) more.setAttribute('open', '');
     more.addEventListener('toggle', function () { hd.moreToggled(more.open); });
-    var nums = h('div', { class: 'ip-nums num' }, [h('span', { text: '這一剪會帶走：' }), h('b', { text: '枝 ' + d.stats.branches + ' 根' }), h('b', { text: '花芽 ' + d.stats.buds + ' 個' })]);
+    var nums = h('div', { class: 'ip-nums num' }, [h('span', { text: '這一剪會帶走：' }), h('b', { text: '枝 ' + d.stats.branches + ' 根' }), h('b', { text: '小果 ' + d.stats.fruits + ' 顆' }), d.stats.buds > 0 ? h('b', { text: '花芽 ' + d.stats.buds + ' 個' }) : null]);
     var cut = h('button', { type: 'button', class: 'btn ip-cut', id: 'ip-cut', text: cutLabel, onclick: hd.cut });
     if (!d.canCut) { cut.disabled = true; }
     var parentBtn = h('button', { type: 'button', class: 'btn ip-alt', id: 'ip-parent', text: '改選母枝', onclick: hd.parent });
@@ -807,8 +860,8 @@
 
   OC.ui = {
     init: init, h: h, $: $, clear: clear, svg: svg, flowerSVG: flowerSVG, soundIcon: soundIcon, handSVG: handSVG, DIFF: DIFF, SCN_LABEL: SCN_LABEL,
-    renderHome: renderHome, updateStateBar: updateStateBar, describeBranch: describeBranch, renderInfo: renderInfo, renderPick: renderPick, closePick: closePick, branchLine: branchLine, densText: densText, judge: judge, cutStats: cutStats, actCandidates: actCandidates, pullbackT: pullbackT, leaveDialog: leaveDialog, buildBadges: buildBadges, firstSentence: firstSentence,
+    renderHome: renderHome, updateStateBar: updateStateBar, describeBranch: describeBranch, renderInfo: renderInfo, renderPick: renderPick, closePick: closePick, branchLine: branchLine, densText: densText, judge: judge, cutStats: cutStats, lossLimit: lossLimit, actCandidates: actCandidates, pullbackT: pullbackT, leaveDialog: leaveDialog, buildBadges: buildBadges, firstSentence: firstSentence,
     yearCard: yearCard, ratingLine: ratingLine, cutNoteLine: cutNoteLine, closeCard: closeCard, finalCard: finalCard, reviewData: reviewData, renderReview: renderReview, renderMenu: renderMenu,
-    renderNotes: renderNotes, renderGuide: renderGuide, isCandidate: isCandidate, hintCandidates: hintCandidates, drawChart: drawChart
+    renderNotes: renderNotes, renderGuide: renderGuide, isCandidate: isCandidate, keepScaffolds: keepScaffolds, hintCandidates: hintCandidates, drawChart: drawChart
   };
 })();
