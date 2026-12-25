@@ -176,14 +176,14 @@
     var load = leaf > 0 ? hanging / leaf : 0;
     var loadFactor = clamp(1 - (load - P.load.balance.value) * P.load.penalty.value, a.loadMin.value, 1);
     var budMul = tree.heavy ? P.flowerBud.heavyPruneFactor.value : 1;
-    var vr = a.budVigor.value, newBuds = 0;
+    var vr = a.budVigor.value, newBuds = 0, budSide = { s: 0, n: 0, 'in': 0 };
     var all = ids(tree), i, b;
     for (i = 0; i < all.length; i++) {
       b = tree.branches.get(all[i]);
       if (b.bornYear === tree.year && b.kind !== 'waterSprout' && b.kind !== 'trunk' && b.health !== 'dead' &&
         b.light >= P.flowerBud.lightMin.value && b.vigor >= vr[0] && b.vigor <= vr[1]) {
         var nb = Math.round(P.flowerBud.perShoot.value * b.light * loadFactor * budMul);
-        b.buds += nb; newBuds += nb;
+        b.buds += nb; newBuds += nb; budSide[OC.metrics.sideOf(tree, b)] += nb;
       }
     }
     // 遮蔭
@@ -207,7 +207,7 @@
       }
     }
     tree.season = 'summer';
-    tree.cur.deadNew = deadNew; tree.cur.loadFactor = loadFactor; tree.cur.newBuds = newBuds;
+    tree.cur.deadNew = deadNew; tree.cur.loadFactor = loadFactor; tree.cur.newBuds = newBuds; tree.cur.budSide = budSide;
     tr.recompute(tree);
     return { season: 'summer', newBuds: newBuds, deadNew: deadNew, loadFactor: loadFactor };
   }
@@ -289,7 +289,7 @@
       year: tree.year, cutRatio: cur.cutRatio, leafLoss: cur.cutRatio, leafLossPct: Math.round(cur.cutRatio * 100), heavy: cur.heavy, severe: cur.severe, headN: cur.headN, thinN: cur.thinN,
       newShoots: cur.newShoots, waterSprouts: cur.waterSprouts, flowers: cur.flowers, set: cur.set,
       harvest: cur.harvest, harvestReach: cur.harvestReach, deadNew: cur.deadNew || 0,
-      tooHighFruitRatio: cur.tooHighFruitRatio, bigYear: cur.bigYear, newBuds: cur.newBuds,
+      tooHighFruitRatio: cur.tooHighFruitRatio, bigYear: cur.bigYear, newBuds: cur.newBuds, budSide: cur.budSide || null, site: tree.site || 'flat',
       actions: tree.log.map(function (x) { return { mode: x.mode, branchId: x.branchId, t: x.t, leafRemoved: x.leafRemoved }; })
     };
     // 老枝葉量遞減

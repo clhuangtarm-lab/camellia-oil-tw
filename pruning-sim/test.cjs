@@ -299,6 +299,27 @@ test('T18', '計分：認真剪明顯高於不修剪與亂剪（成年樹、初�
   });
 });
 
+test('T19', '向陽：太陽在南邊，南側比北側亮；坡向與修剪會改變受光；花芽分部位加總相符', function () {
+  // 兩根條件完全相同的枝，一南一北，中間隔著主幹上的葉團
+  var t = TR.create({ scenarioId: 'mature', seed: 1, age: 12 });
+  var trunk = TR.addBranch(t, null, { length: 80, elev: 90, azim: 0, diameter: 6, leaf: 0 }); t.rootId = trunk.id;
+  TR.addBranch(t, trunk.id, { t: 1, length: 40, elev: 90, azim: 0, diameter: 3, leaf: 12 });
+  var south = TR.addBranch(t, trunk.id, { t: 0.9, length: 35, elev: 20, azim: 180, diameter: 2, leaf: 3 });
+  var north = TR.addBranch(t, trunk.id, { t: 0.9, length: 35, elev: 20, azim: 0, diameter: 2, leaf: 3 });
+  TR.recompute(t); OC.metrics.computeLight(t);
+  assert(south.light > north.light + 0.05, '南 ' + south.light.toFixed(2) + ' 北 ' + north.light.toFixed(2));
+  assert(OC.metrics.sideOf(t, south) === 's' && OC.metrics.sideOf(t, north) === 'n', '部位名稱');
+  ['young', 'early', 'mature', 'old'].forEach(function (id) {
+    var m = {}; ['flat', 'sunny', 'shade'].forEach(function (site) { var x = OC.scenarios.create(id, 5, site); TR.recompute(x); OC.metrics.computeLight(x); m[site] = OC.metrics.meanLight(x); });
+    assert(m.sunny > m.flat && m.flat > m.shade, id + ' 坡向順序 ' + JSON.stringify(m));
+    var y = OC.scenarios.create(id, 5), before = JSON.stringify(TR.toJSON(y));
+    var c = null; y.branches.forEach(function (b) { if (!c && b.order === 2 && b.health !== 'dead') c = b; });
+    if (c) assert(OC.metrics.lightAfterCut(y, c.id, 0.05), id + ' 試剪');
+    assert(JSON.stringify(TR.toJSON(y)) === before, id + ' 試剪不可以改到原樹');
+    var r = OC.sim.advanceYear(y, P, OC.rng(9)); assert(r.budSide.s + r.budSide.n + r.budSide['in'] === r.newBuds, id + ' 花芽加總');
+  });
+});
+
 var failed = results.filter(function (r) { return !r.ok; });
 console.log('\n' + (results.length - failed.length) + '/' + results.length + ' passed');
 process.exit(failed.length ? 1 : 0);

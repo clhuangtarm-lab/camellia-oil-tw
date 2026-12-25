@@ -27,7 +27,7 @@
   function csvText(tree) {
     var metrics = RULES.metrics;
     var head = ['情境', '亂數種子', '年', '修剪次數', '疏剪', '短截', '活葉損失(%)', '風險分級', '新梢', '徒長枝', '開花', '結實', '採收(相對)', '樹高(公分)']
-      .concat(metrics.map(function (m) { return m.name; }), ['剪枝分', '樹況分', '年度得分']);
+      .concat(metrics.map(function (m) { return m.name; }), ['剪枝分', '樹況分', '年度得分', '園地朝向', '向陽側花芽', '背陽側花芽', '內膛花芽']);
     var sc = OC.scenarios.find(tree.scenarioId);
     var rows = [head];
     (tree.history || []).forEach(function (r) {
@@ -42,6 +42,8 @@
       ];
       metrics.forEach(function (m) { row.push(r.metrics ? num(r.metrics[m.key], 1) : ''); });
       if (r.points) row.push(r.points.skill, r.points.cond, r.points.total); else row.push('—', '—', '—');
+      row.push(OC.ui && OC.ui.siteLabel ? OC.ui.siteLabel(tree.site) : (tree.site || 'flat'));
+      if (r.budSide) row.push(r.budSide.s, r.budSide.n, r.budSide['in']); else row.push('', '', '');
       rows.push(row);
     });
     return '﻿' + rows.map(function (r) { return r.map(cell).join(','); }).join('\r\n') + '\r\n';

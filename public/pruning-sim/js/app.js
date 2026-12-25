@@ -85,11 +85,12 @@
   function renderNotesScreen() { UI.renderNotes($('notes-body'), S.tree, S.album, noteHandlers()); }
 
   // ---------- 開始新局 ----------
-  function start(id, seed, diff) {
+  function start(id, seed, diff, site) {
+    site = site || (S.tree && S.tree.site) || 'flat'; S.overlay = 'none';
     S.scenarioId = id; S.seed = seed != null ? seed : (Date.now() % 1000000);
     if (diff) S.difficulty = diff; else if (!S.difficulty) S.difficulty = 'normal';
     S.tutorial = null; hideTut();
-    S.tree = OC.scenarios.create(id, S.seed);
+    S.tree = OC.scenarios.create(id, S.seed, site);
     TR.recompute(S.tree); OC.metrics.computeLight(S.tree);
     S.winterSnapshot = TR.clone(S.tree);
     S.finished = false; S.thumbs = {}; S.basketN = 0; S.phase = 'winter';
@@ -202,7 +203,7 @@
   function visRect(id) { var e = $(id); if (!e || e.hidden || !e.offsetParent && getComputedStyle(e).position !== 'fixed') return null; var r = e.getBoundingClientRect(); return r.width > 0 ? r : null; }
   function layoutHud() {
     var sb = visRect('statebar'), tl = visRect('timeline'), co = $('coach'), pz = $('btn-pause'), cn = $('counters');
-    if (sb && co) co.style.top = Math.round(sb.bottom + 8) + 'px';
+    if (sb && co) co.style.top = $('light-card').style.top = Math.round(sb.bottom + 8) + 'px';
     if (tl && pz) {
       var top = Math.round(tl.bottom + 8); pz.style.top = top + 'px'; if (cn) cn.style.top = top + 'px';
     }
@@ -424,7 +425,7 @@
   }
   function updateCoach() {
     var c = $('coach');
-    if (S.tutorial || S.showHeight || S.phase !== 'winter' || S.screen !== 'field' || !S.pred || !S.tree) { c.hidden = true; return; }
+    if (S.tutorial || S.showHeight || S.overlay === 'light' || S.phase !== 'winter' || S.screen !== 'field' || !S.pred || !S.tree) { c.hidden = true; return; }
     $('coach-main').textContent = coachFor();
     var ps = 0; S.tree.log.forEach(function (a) { if (a.rating) ps += a.rating.pts; });
     ps = Math.max(0, Math.min(OC.score.cfg.year.skillMax, ps));
@@ -434,6 +435,11 @@
     pills.appendChild(UI.h('span', {}, ['春天冒強枝 ', UI.h('b', { text: word })]));
     pills.appendChild(UI.h('span', {}, ['夏天 ', UI.h('b', { text: S.pred.label })]));
     c.hidden = false;
+  }
+  // 光照圖例卡：各部位受光，和這個冬天剛開始時比較
+  function updateLightCard() {
+    var el = $('light-card'), on = S.overlay === 'light' && S.phase === 'winter' && S.screen === 'field' && !!S.tree && !S.showHeight;
+    el.hidden = !on; $('app').classList.toggle('light-on', on); if (on) UI.renderLightCard(el, S.tree, S.winterSnapshot, S.cam.yaw);
   }
   function updateAll() {
     var t = S.tree; if (!t) return;
@@ -459,7 +465,7 @@
     $('btn-height').setAttribute('aria-pressed', String(S.showHeight));
     $('btn-height').setAttribute('aria-disabled', String(S.phase !== 'winter'));
     $('btn-light').setAttribute('aria-pressed', String(S.overlay === 'light'));
-    updatePanel(); updateCoach(); updateDir(); layoutHud();
+    updatePanel(); updateCoach(); updateLightCard(); updateDir(); layoutHud();
     tutCheck();
     dirty = true;
   }
@@ -479,7 +485,7 @@
     $('app').classList.toggle('pb-on', pb);
     $('btn-light').hidden = pb;
     $('timeline').hidden = !pb; $('counters').hidden = !pb; $('speed').hidden = !pb;
-    if (!win) { $('info-panel').hidden = true; $('coach').hidden = true; $('btn-next').hidden = true; $('app').classList.remove('has-panel'); }
+    if (!win) { $('info-panel').hidden = true; $('coach').hidden = true; $('light-card').hidden = true; $('btn-next').hidden = true; $('app').classList.remove('has-panel'); }
     if (!pb) $('moment').hidden = true;
     var inGame = scr === 'field' || scr === 'review';
     $('topright').hidden = !(scr === 'home' || inGame);
@@ -493,10 +499,10 @@
   // ---------- 繪圖狀態 ----------
   function renderState(ts) {
     return {
-      view: 'side', overlay: S.overlay, selectedId: S.selected && S.phase === 'winter' ? S.selected.id : null, hoverId: S.phase === 'winter' && S.screen === 'field' ? S.hover : null,
+      view: 'side', overlay: S.phase === 'winter' ? S.overlay : 'none', selectedId: S.selected && S.phase === 'winter' ? S.selected.id : null, hoverId: S.phase === 'winter' && S.screen === 'field' ? S.hover : null,
       cutPreview: S.selected && S.phase === 'winter' ? { id: S.selected.id, t: S.selected.t } : null, glowIds: S.screen === 'field' ? S.glow : null,
       seasonVisual: S.sv, time: ts || 0, showHeight: S.showHeight && S.phase === 'winter', basket: S.basketN, moment: S.pb && S.pb.moment ? S.pb.moment.ref : null,
-      pickMarks: S.pickItems, hideIds: S.hideIds, trunc: S.trunc, veil: S.veil, dim: S.phase === 'final' ? 0.18 : 0, scaleLeft: false, sp: 0, camera: S.cam
+      pickMarks: S.pickItems, hideIds: S.hideIds, trunc: S.trunc, veil: S.veil, dim: S.phase === 'final' ? 0.18 : 0, scaleLeft: false, sp: 0, camera: S.cam, sidePad: S.selected && S.phase === 'winter' && window.innerWidth >= 900 ? 560 : 0
     };
   }
   function drawNow(ts) {
@@ -529,7 +535,7 @@
     if (rec.newBuds >= 60 || (pn && rec.newBuds >= pn * 1.25 && rec.newBuds >= 30)) {
       var bb = null, bs = 0;
       stages[1].tree.branches.forEach(function (b) { var sc = b.buds * (b.light || 0); if (sc > bs) { bs = sc; bb = b; } });
-      if (bb) list.push({ p: 0.38, text: '這裡光線好，花芽多', ref: { id: bb.id, t: 0.7 } });
+      if (bb) list.push({ p: 0.38, text: OC.metrics.sideOf(stages[1].tree, bb) === 's' ? '向陽側光線好，花芽多' : '這裡光線好，花芽多', ref: { id: bb.id, t: 0.7 } });
     }
     var mx = 0; prevRecs.forEach(function (r) { if (r.harvest > mx) mx = r.harvest; });
     if (prevRecs.length && rec.harvest > mx && rec.harvest > 0) {
@@ -671,7 +677,7 @@
     var isLast = S.finished && !S.tutorial;
     var d = {
       year: rec.year, harvest: Math.round(rec.harvest), points: rec.points || null, cuts: rec.cutNotes || null, badges: UI.buildBadges(S.tree, rec, prevRec, pb.base), note: texts.length ? UI.firstSentence(texts[0].text, 30) : '',
-      metrics: rec.metrics, prevMetrics: prevM, tutorial: !!S.tutorial, nextLabel: S.tutorial ? '下一步' : (isLast ? '看五年結算' : '下一個冬天')
+      metrics: rec.metrics, prevMetrics: prevM, budSide: S.tutorial ? null : rec.budSide, tutorial: !!S.tutorial, nextLabel: S.tutorial ? '下一步' : (isLast ? '看五年結算' : '下一個冬天')
     };
     S.phase = 'card'; applyPhase();
     UI.yearCard($('card-root'), d, {
@@ -713,7 +719,7 @@
   }
   function showFinal() {
     if (!S.tree) return;
-    var fd = finalData(), key = S.scenarioId + ':' + S.difficulty, best = {}, prev;
+    var fd = finalData(), key = S.scenarioId + ':' + S.difficulty + (S.tree.site && S.tree.site !== 'flat' ? ':' + S.tree.site : ''), best = {}, prev;
     try { best = JSON.parse(lsGet('oc.best2') || '{}') || {}; } catch (e) { best = {}; }
     prev = best[key];
     var isNew = prev != null && fd.score > prev;
@@ -1125,11 +1131,11 @@
   function renderHome() {
     if (!S.demo) { S.demo = OC.scenarios.create('mature', 20240); TR.recompute(S.demo); OC.metrics.computeLight(S.demo); }
     var sc = null; try { sc = JSON.parse(lsGet('oc.pick') || 'null'); } catch (e) { }
-    if (sc && sc.scn && OC.scenarios.find(sc.scn)) S.pick = { scn: sc.scn, diff: ['easy', 'normal', 'hard'].indexOf(sc.diff) >= 0 ? sc.diff : 'normal' };
+    if (sc && sc.scn && OC.scenarios.find(sc.scn)) S.pick = { scn: sc.scn, diff: ['easy', 'normal', 'hard'].indexOf(sc.diff) >= 0 ? sc.diff : 'normal', site: ['flat', 'sunny', 'shade'].indexOf(sc.site) >= 0 ? sc.site : 'flat' };
     UI.renderHome($('screen-home'), {
       pick: S.pick, hasSave: !!loadSave(), tutorialDone: lsGet('oc.tutorialDone') === '1', big: S.big, toggleBig: toggleBig,
-      onPick: function (p) { S.pick = { scn: p.scn, diff: p.diff }; lsSet('oc.pick', JSON.stringify(S.pick)); },
-      start: function () { S.phase = 'winter'; start(S.pick.scn, null, S.pick.diff); },
+      onPick: function (p) { S.pick = { scn: p.scn, diff: p.diff, site: p.site || 'flat' }; lsSet('oc.pick', JSON.stringify(S.pick)); },
+      start: function () { S.phase = 'winter'; start(S.pick.scn, null, S.pick.diff, S.pick.site || 'flat'); },
       tutorial: startTutorial, resume: resume
     });
   }
@@ -1145,7 +1151,7 @@
     if (S.screen === 'field') {
       var yawKey = Math.round(S.cam.yaw * 10);
       if (S.rotHold) { S.cam.yaw += S.rotHold * 110 * dt; dirty = true; }
-      if (frame.yk !== yawKey) { frame.yk = yawKey; updateDir(); if (S.tutorial) tutCheck(); }
+      if (frame.yk !== yawKey) { frame.yk = yawKey; updateDir(); var sk = Math.round(S.cam.yaw / 45); if (frame.sk !== sk) { frame.sk = sk; updateLightCard(); } if (S.tutorial) tutCheck(); }
       if (S.pb) syncPause(); else if (S.paused === false && $('pause-txt').textContent !== '暫停') syncPause();
       if (S.tutorial) layoutTut();
     }
