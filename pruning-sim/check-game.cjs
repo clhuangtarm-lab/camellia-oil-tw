@@ -340,7 +340,7 @@ async function startGame(page, scn, diff) {
   await shot(page, 'cut-float');
   await sleep(page, 900);
   const bar = await page.evaluate(() => ({ loss: document.getElementById('sb-loss-txt').textContent, dens: document.getElementById('sb-density-txt').textContent, buds: document.getElementById('sb-buds-txt').textContent, txt: document.getElementById('statebar').innerText.replace(/\s/g, ''), w: document.getElementById('statebar').getBoundingClientRect().width }));
-  ok('樹況條：夏天長密了嗎／剪掉的葉子／明年花芽，且寬 ≤ 560；狀態含 ✓△✕ 符號', /夏天長密了嗎/.test(bar.txt) && /剪掉的葉子/.test(bar.txt) && /明年花芽/.test(bar.txt) && bar.w <= 561 && ['△ 偏疏', '✓ 剛好', '△ 偏密', '✕ 過密'].includes(bar.dens) && /^(✓|△|✕) .+\d+%$/.test(bar.loss) && /^約 \d+ 個$/.test(bar.buds), JSON.stringify(bar));
+  ok('樹況條：夏天長密了嗎／剪掉的葉子／夏天花芽，且寬 ≤ 560；狀態含 ✓△✕ 符號', /夏天長密了嗎/.test(bar.txt) && /剪掉的葉子/.test(bar.txt) && /夏天花芽/.test(bar.txt) && bar.w <= 561 && ['△ 偏疏', '✓ 剛好', '△ 偏密', '✕ 過密'].includes(bar.dens) && /^(✓|△|✕) .+\d+%$/.test(bar.loss) && /^約 \d+ 個$/.test(bar.buds), JSON.stringify(bar));
   const pct = t => parseFloat((String(t).match(/(\d+(?:\.\d+)?)%/) || [0, 0])[1]);
   ok('樹況條：剪了有活葉的枝 → 剪掉的葉增加；剪枯枝 → 不變', liveLeaf > 0.05 ? pct(bar.loss) > pct(lossBefore) : pct(bar.loss) === pct(lossBefore), lossBefore + ' → ' + bar.loss + '（被剪枝活葉 ' + liveLeaf.toFixed(2) + '）');
   const coach = await page.evaluate(() => ({ main: document.getElementById('coach-main').innerText, pills: [...document.querySelectorAll('#coach-pills span')].map(e => e.innerText) }));
@@ -399,7 +399,7 @@ async function startGame(page, scn, diff) {
       await page.evaluate(id => window.OCApp.selectBranch(id, 0.05), idFruit); await sleep(page, 400);
       await page.click('#ip-cut'); await sleep(page, 300);
       const f2 = await page.locator('.cut-float').first().innerText().catch(() => '');
-      ok('§11 剪結果枝（可以留）：浮字「−2 帶走了花芽」（符號顯示）', /−2 帶走了花芽/.test(f2), f2);
+      ok('§11 剪結果枝（可以留）：浮字「−2 帶走了花果」（符號顯示）', /−2 帶走了花果/.test(f2), f2);
       await page.click('#cut-undo'); await sleep(page, 700);
     } else ok('§11 剪結果枝：此樹找不到結果枝（略過）', true);
     const idKeep = await pick('keep');
